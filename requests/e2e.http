@@ -1,32 +1,39 @@
 @baseUrl = http://localhost:8080
 @password = 123456
 
-# IDs numéricos encadenados (Long) -> corre 1,2,3,4 EN ORDEN en esta sesión
-@compradorToken= {{login.response.body.$.token}}
+# --- corre EN ORDEN 1..@name ticketsPorOrden antes de usar tickets ---
 @compradorId = 1
 @eventoId = {{crearEvento.response.body.$.id}}
 @tipoEntradaId = {{crearEvento.response.body.$.tiposEntrada[0].id}}
 @ordenId = {{crearOrden.response.body.$.id}}
+
+# 3 tickets explicitos (no se usa ticketCodigos[0]; VS Code REST Client no indexa variables-array)
 @tickets = {{ticketsPorOrden.response.body.$[*]}}
 @ticketIds = {{ticketsPorOrden.response.body.$[*].id}}
 @ticketCodigos = {{ticketsPorOrden.response.body.$[*].codigo}}
+@ticketId1 = {{ticketsPorOrden.response.body.$[0].id}}
+@ticketId2 = {{ticketsPorOrden.response.body.$[1].id}}
+@ticketId3 = {{ticketsPorOrden.response.body.$[2].id}}
+@codigo1 = {{ticketsPorOrden.response.body.$[0].codigo}}
+@codigo2 = {{ticketsPorOrden.response.body.$[1].codigo}}
+@codigo3 = {{ticketsPorOrden.response.body.$[2].codigo}}
 @ordenTicketIds = {{ordenEmitida.response.body.$.ticketIds}}
 
-### 1. Registrar (201; 409 si ya existe, sigue)
+### 1. Registrar (201; 409 ok)
 # @name registro
 POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
 { "nombre": "Usuario E2E", "email": "e2e@test.com", "password": "{{password}}", "rol": "COMPRADOR" }
 
-### 2. Login -> @compradorId = usuarioId (numero)
+### 2. Login
 # @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 { "email": "e2e@test.com", "password": "{{password}}" }
 
-### 3. Crear evento -> @eventoId = id (numero), @tipoEntradaId = tiposEntrada[0].id (numero)
+### 3. Crear evento
 # @name crearEvento
 POST {{baseUrl}}/api/eventos
 Content-Type: application/json
@@ -40,7 +47,7 @@ Content-Type: application/json
   "tiposEntrada": [ { "nombre": "General", "precio": 15000 } ]
 }
 
-### 4. Crear orden -> 3 TICKETS (cantidad=3)
+### 4. Crear orden -> 3 TICKETS
 # @name crearOrden
 POST {{baseUrl}}/api/v1/ordenes
 Content-Type: application/json
@@ -51,45 +58,42 @@ Content-Type: application/json
   "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 3 } ]
 }
 
-### 5. 3 tickets -> array @tickets + @ticketIds + @ticketCodigos
+### 5. 3 tickets (@name obligatorio) -> array @tickets + @ticketIds + @ticketCodigos + @codigo1/2/3
 # @name ticketsPorOrden
 GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 
-### 6. Orden EMITIDA -> @ordenTicketIds (3)
+### 6. Orden EMITIDA @name ordenEmitida -> @ordenTicketIds
 # @name ordenEmitida
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
 
-### --- RESTO: ver tickets ---
-@ticketId = {{ticketsPorOrden.response.body.$[0].id}}
-@codigo = {{ticketsPorOrden.response.body.$[0].codigo}}
-
-### 7. Todos los tickets de la orden (array; @tickets/@ticketIds/@ticketCodigos)
+### --- ver tickets ---
+### 7. por orden (array)
 GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 
-### 8. Un ticket por id (_id ObjectId) -> acepta tambien codigo UUID
-GET {{baseUrl}}/api/v1/tickets/{{ticketIds[0]}}
+### 8. por id _id ObjectId
+GET {{baseUrl}}/api/v1/tickets/{{ticketId1}}
 
-### 9. Un ticket por codigo (UUID)
-GET {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}
+### 9. por codigo UUID
+GET {{baseUrl}}/api/v1/tickets/{{codigo1}}
 
-### --- Validar en puerta (cambia estado EMITIDO -> VALIDADO; 409 TIC-409 si ya validado) ---
-### 10. Validar ticket @ticketCodigos[0]
-POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}/validar
+### --- validar (EMITIDO -> VALIDADO; 409 TIC-409; 404 TIC-404) ---
+### 10. validar 1
+POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
 
-### 11. Validar ticket @ticketCodigos[1]
-POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[1]}}/validar
+### 11. validar 2
+POST {{baseUrl}}/api/v1/tickets/{{codigo2}}/validar
 
-### 12. Validar ticket @ticketCodigos[2]
-POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[2]}}/validar
+### 12. validar 3
+POST {{baseUrl}}/api/v1/tickets/{{codigo3}}/validar
 
-### 13. Revalidar mismo codigo (409 TIC-409, doble ingreso)
-POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}/validar
+### 13. revalidar (409 TIC-409)
+POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
 
-### 14. Ver ticket tras validar (estado VALIDADO)
-GET {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}
+### 14. ver ticket tras validar
+GET {{baseUrl}}/api/v1/tickets/{{codigo1}}
 
-### 15. Orden EMITIDA con sus ticketIds (@ordenTicketIds)
+### 15. orden EMITIDA @ordenTicketIds
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
 
-### 16. Ticket inexistente (404 TIC-404)
+### 16. ticket inexistente 404
 GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
