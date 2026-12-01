@@ -7,7 +7,5 @@ import io.smallrye.mutiny.Uni;
 
 public interface ITicketRepository
 {
-    Uni<Ticket> guardar(Ticket ticket);
-
     Uni<List<Ticket>> buscarPorOrden(String ordenId);
 }

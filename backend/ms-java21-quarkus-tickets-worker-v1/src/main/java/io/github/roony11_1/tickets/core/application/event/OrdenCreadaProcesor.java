@@ -16,13 +16,6 @@ public class OrdenCreadaProcesor
 
     public Uni<List<Ticket>> procesar(OrdenCreadaEvent ordenCreadaEvent) 
     {
-        return ticketService.buscarPorOrden(ordenCreadaEvent.ordenId())
-            .flatMap(existentes -> 
-            {
-                if (!existentes.isEmpty())
-                    return Uni.createFrom().item(existentes);
-
-                return ticketService.emitirTickets(ordenCreadaEvent);
-            });
+        return ticketService.emitirTickets(ordenCreadaEvent);
     }
 }
