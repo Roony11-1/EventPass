@@ -1,5 +1,4 @@
-
-package io.github.roony11_1.tickets.infrastructure.messaging.rabbitmq;
+package io.github.roony11_1.tickets.infrastructure.messaging;
 
 import java.io.IOException;
 import java.util.concurrent.CompletionStage;
@@ -10,8 +9,7 @@ import org.eclipse.microprofile.reactive.messaging.Message;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.roony11_1.tickets.core.application.event.OrdenCreadaEvent;
-import io.github.roony11_1.tickets.core.application.event.OrdenCreadaProcesor;
-import io.smallrye.mutiny.Uni;
+import io.github.roony11_1.tickets.core.application.usecase.ProcesarOrdenCreadaUseCase;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 
@@ -19,8 +17,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrdenCreadaConsumer
 {
-    private final OrdenCreadaProcesor ordenCreadaProcesor;
-    private final TicketsEmitidosPublisher ticketsEmitidosPublisher;
+    private final ProcesarOrdenCreadaUseCase useCase;
     private final ObjectMapper objectMapper;
 
     @Incoming("ordenes-creadas")
@@ -37,20 +34,7 @@ public class OrdenCreadaConsumer
             return mensaje.nack(e);
         }
 
-        return ordenCreadaProcesor.procesar(evento)
-            .onItem().transformToUni(tickets ->
-            {
-                if (tickets.isEmpty())
-                    return Uni.createFrom().voidItem();
-
-                return Uni.createFrom().completionStage(
-                    ticketsEmitidosPublisher.publicar(
-                        evento.ordenId(),
-                        evento.eventoId(),
-                        tickets
-                    )
-                );
-            })
+        return useCase.procesar(evento)
             .subscribeAsCompletionStage()
             .thenCompose(ignored -> mensaje.ack());
     }
