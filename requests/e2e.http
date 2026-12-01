@@ -58,3 +58,38 @@ GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 ### 6. Orden EMITIDA -> @ordenTicketIds (3)
 # @name ordenEmitida
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### --- RESTO: ver tickets ---
+@ticketId = {{ticketsPorOrden.response.body.$[0].id}}
+@codigo = {{ticketsPorOrden.response.body.$[0].codigo}}
+
+### 7. Todos los tickets de la orden (array; @tickets/@ticketIds/@ticketCodigos)
+GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
+
+### 8. Un ticket por id (_id ObjectId) -> acepta tambien codigo UUID
+GET {{baseUrl}}/api/v1/tickets/{{ticketIds[0]}}
+
+### 9. Un ticket por codigo (UUID)
+GET {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}
+
+### --- Validar en puerta (cambia estado EMITIDO -> VALIDADO; 409 TIC-409 si ya validado) ---
+### 10. Validar ticket @ticketCodigos[0]
+POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}/validar
+
+### 11. Validar ticket @ticketCodigos[1]
+POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[1]}}/validar
+
+### 12. Validar ticket @ticketCodigos[2]
+POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[2]}}/validar
+
+### 13. Revalidar mismo codigo (409 TIC-409, doble ingreso)
+POST {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}/validar
+
+### 14. Ver ticket tras validar (estado VALIDADO)
+GET {{baseUrl}}/api/v1/tickets/{{ticketCodigos[0]}}
+
+### 15. Orden EMITIDA con sus ticketIds (@ordenTicketIds)
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 16. Ticket inexistente (404 TIC-404)
+GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
