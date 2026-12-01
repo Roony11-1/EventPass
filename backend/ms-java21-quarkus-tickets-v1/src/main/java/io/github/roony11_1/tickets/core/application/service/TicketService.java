@@ -21,6 +21,7 @@ public class TicketService
     public Ticket buscarPorId(String id)
     {
         return ticketRepository.buscarPorId(id)
+            .or(() -> ticketRepository.buscarPorCodigo(id))
             .orElseThrow(() -> new TicketNoEncontradoException(id));
     }
 

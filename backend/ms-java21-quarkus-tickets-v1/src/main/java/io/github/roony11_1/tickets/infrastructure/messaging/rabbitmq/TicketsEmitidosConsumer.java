@@ -1,9 +1,13 @@
 package io.github.roony11_1.tickets.infrastructure.messaging.rabbitmq;
 
+import java.io.IOException;
 import java.util.concurrent.CompletionStage;
 
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.eclipse.microprofile.reactive.messaging.Message;
+import org.jboss.logging.Logger;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.roony11_1.tickets.core.application.event.TicketsEmitidosEvent;
 import io.github.roony11_1.tickets.core.application.service.TicketService;
@@ -15,16 +19,29 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class TicketsEmitidosConsumer
 {
+    private static final Logger LOG = Logger.getLogger(TicketsEmitidosConsumer.class);
+
     private final TicketService ticketService;
+    private final ObjectMapper objectMapper;
 
     @Incoming("tickets-emitidos-in")
     @Blocking
-    public CompletionStage<Void> consumir(Message<TicketsEmitidosEvent> mensaje)
+    public CompletionStage<Void> consumir(Message<byte[]> mensaje)
     {
+        final TicketsEmitidosEvent evento;
+
         try
         {
-            final TicketsEmitidosEvent evento = mensaje.getPayload();
+            evento = objectMapper.readValue(mensaje.getPayload(), TicketsEmitidosEvent.class);
+        }
+        catch (IOException e)
+        {
+            LOG.error("JSON inválido en tickets.emitidos", e);
+            return mensaje.nack(e);
+        }
 
+        try
+        {
             if (evento != null && evento.tickets() != null)
             {
                 evento.tickets().stream()
@@ -41,6 +58,7 @@ public class TicketsEmitidosConsumer
         }
         catch (Exception e)
         {
+            LOG.error("Fallo persistiendo tickets.emitidos", e);
             return mensaje.nack(e);
         }
     }

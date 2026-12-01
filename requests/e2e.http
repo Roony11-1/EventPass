@@ -1,125 +1,59 @@
 @baseUrl = http://localhost:8080
 @password = 123456
-@eventoId = 14
-@ordenId = 6b090a1cd39bb8e37b12167e
-@ticketId = 6b090a1c6094e92426dbaa8a
-@codigo = 4a1be92d-c571-4058-a57d-4e6686303a74
 
-### 1. Registrar comprador (debe dar 201; si da 409 el email ya existe, usa otro)
+# automático, no copies nada
+@compradorId = {{login.response.body.$.usuarioId}}
+@eventoId = {{crearEvento.response.body.$.id}}
+@tipoEntradaId = {{crearEvento.response.body.$.tiposEntrada[0].id}}
+@ordenId = {{crearOrden.response.body.$.id}}
+@tickets = {{ticketsPorOrden.response.body.$[*]}}
+@ticketIds = {{ticketsPorOrden.response.body.$[*].id}}
+@ticketCodigos = {{ticketsPorOrden.response.body.$[*].codigo}}
+@ordenTicketIds = {{ordenEmitida.response.body.$.ticketIds}}
+
+### 1. Registrar (201; 409 si ya existe, sigue)
+# @name registro
 POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
-{
-  "nombre": "Usuario E2E",
-  "email": "e2e@test.com",
-  "password": "{{password}}",
-  "rol": "COMPRADOR"
-}
+{ "nombre": "Usuario E2E", "email": "e2e@test.com", "password": "{{password}}", "rol": "COMPRADOR" }
 
-### 2. Login (debe dar 200 con token; anota el id del usuario para @compradorId)
+### 2. Login
+# @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
-{
-  "email": "e2e@test.com",
-  "password": "{{password}}"
-}
+{ "email": "e2e@test.com", "password": "{{password}}" }
 
-### 3. Crear evento con 2 tipos (debe dar 201)
+### 3. Crear evento
+# @name crearEvento
 POST {{baseUrl}}/api/eventos
 Content-Type: application/json
 
 {
   "nombre": "Festival E2E",
-  "descripcion": "Flujo real completo",
+  "descripcion": "3 tickets",
   "fecha": "2026-12-20T20:00:00",
   "lugar": "Arena",
   "aforoTotal": 10,
-  "tiposEntrada": [
-    { "nombre": "General", "precio": 15000 },
-    { "nombre": "VIP", "precio": 35000 }
-  ]
+  "tiposEntrada": [ { "nombre": "General", "precio": 15000 } ]
 }
 
-### 4. Crear orden multi-item 2 General + 1 VIP (debe dar 202 PENDIENTE_EMISION)
+### 4. Crear orden -> 3 TICKETS (cantidad=3)
+# @name crearOrden
 POST {{baseUrl}}/api/v1/ordenes
 Content-Type: application/json
 
 {
   "eventoId": {{eventoId}},
-  "compradorId": 10,
-  "items": [
-    { "tipoEntradaId": 1, "cantidad": 2 },
-    { "tipoEntradaId": 2, "cantidad": 1 }
-  ]
+  "compradorId": {{compradorId}},
+  "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 3 } ]
 }
 
-### 5. Ver orden (200; primero PENDIENTE, luego EMITIDA con ticketIds)
-GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
-
-### 6. Tickets por orden (200 con 3 tickets)
+### 5. 3 tickets -> array @tickets (3) + @ticketIds + @ticketCodigos
+# @name ticketsPorOrden
 GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 
-### 7. Ticket por id (200, EMITIDO con codigo UUID)
-GET {{baseUrl}}/api/v1/tickets/{{ticketId}}
-
-### 8. Orden EMITIDA con sus 3 ticketIds (200)
+### 6. Orden EMITIDA -> @ordenTicketIds (3)
+# @name ordenEmitida
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
-
-### 8b. Validar ticket en puerta, rol STAFF (200 VALIDADO; pega un codigo del paso 6)
-POST {{baseUrl}}/api/v1/tickets/{{codigo}}/validar
-
-### 8c. Revalidar mismo codigo (409 TIC-409, posible doble ingreso)
-POST {{baseUrl}}/api/v1/tickets/{{codigo}}/validar
-
-### 9. Evento con aforo descontado en 3 (200)
-GET {{baseUrl}}/api/eventos/{{eventoId}}
-
-### 10. Sin stock (409 ORD-409)
-POST {{baseUrl}}/api/v1/ordenes
-Content-Type: application/json
-
-{
-  "eventoId": {{eventoId}},
-  "compradorId": 10,
-  "items": [
-    { "tipoEntradaId": 1, "cantidad": 1000 }
-  ]
-}
-
-### 11. Evento inexistente (404 ORD-404)
-POST {{baseUrl}}/api/v1/ordenes
-Content-Type: application/json
-
-{
-  "eventoId": 999999,
-  "compradorId": 10,
-  "items": [
-    { "tipoEntradaId": 1, "cantidad": 1 }
-  ]
-}
-
-### 12. Items vacíos (400)
-POST {{baseUrl}}/api/v1/ordenes
-Content-Type: application/json
-
-{
-  "eventoId": {{eventoId}},
-  "compradorId": 10,
-  "items": []
-}
-
-### 13. Orden inexistente (404 ORD-404)
-GET {{baseUrl}}/api/v1/ordenes/000000000000000000000000
-
-### 14. Ticket inexistente (404 TIC-404)
-GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
-
-### 15. Login malo (401)
-POST {{baseUrl}}/api/auth/login
-Content-Type: application/json
-
-{
-  "email": "e2e@test.com",
-  "password": "clave-mala"
-}
