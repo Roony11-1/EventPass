@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component 
 @RequiredArgsConstructor 
-public class RabbitMqOrdenesListener 
+public class RabbitMqTicketsEmitidosListener
 {
     private final JsonMapper jsonMapper;
     private final TicketsEmitidosHandler handler;

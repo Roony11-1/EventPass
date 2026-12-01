@@ -1,5 +1,7 @@
 package io.github.roony11_1.ms_java21_springboot_ordenes_v1.core.application.event;
 
+import java.util.List;
+
 import org.springframework.stereotype.Component;
 
 import io.github.roony11_1.ms_java21_springboot_ordenes_v1.core.application.service.OrdenService;
@@ -24,7 +26,11 @@ public class TicketEmitidoProcesor implements  ITicketEmitidoProcesor
             if (orden.getEstado() == EstadoOrden.EMITIDA)
                 return;
 
-            ordenService.marcarEmitida(evento.ordenId(), evento.ticketIds());
+            List<String> ticketIds = evento.tickets().stream()
+                .map(TicketsEmitidosEvent.TicketEmitido::codigo)
+                .toList();
+
+            ordenService.marcarEmitida(evento.ordenId(), ticketIds);
         }
         catch (TransicionEstadoNoPermitidaException e)
         {

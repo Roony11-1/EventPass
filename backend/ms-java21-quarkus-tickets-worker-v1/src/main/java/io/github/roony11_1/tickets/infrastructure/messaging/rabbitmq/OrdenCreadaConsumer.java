@@ -38,19 +38,16 @@ public class OrdenCreadaConsumer
         }
 
         return ordenCreadaProcesor.procesar(evento)
-            .onItem().transformToUni(emitidos ->
+            .onItem().transformToUni(tickets ->
             {
-                if (emitidos.isEmpty())
+                if (tickets.isEmpty())
                     return Uni.createFrom().voidItem();
-
-                var ticketsIds = emitidos.stream()
-                    .map(ticket -> ticket.getId())
-                    .toList();
 
                 return Uni.createFrom().completionStage(
                     ticketsEmitidosPublisher.publicar(
                         evento.ordenId(),
-                        ticketsIds
+                        evento.eventoId(),
+                        tickets
                     )
                 );
             })

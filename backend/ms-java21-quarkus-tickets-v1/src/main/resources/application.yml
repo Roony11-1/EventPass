@@ -14,3 +14,26 @@ quarkus:
     roony-error-quarkus:
       group-id: io.github.roony11-1
       artifact-id: roony-error-quarkus
+
+# ==========================================
+# CONFIGURACIÓN DE MENSAJERÍA REACTIVA (RABBITMQ)
+# ==========================================
+mp:
+  messaging:
+    incoming:
+      tickets-emitidos-in:
+        connector: smallrye-rabbitmq
+        exchange:
+          name: eventpass
+          type: topic
+          durable: true
+        queue:
+          name: q.tickets.tickets-emitidos
+          durable: true
+        routing-keys: tickets.emitidos
+        auto-acknowledgement: false
+        host: ${RABBITMQ_HOST:localhost}
+        port: ${RABBITMQ_PORT:5672}
+        username: ${RABBITMQ_USERNAME:guest}
+        password: ${RABBITMQ_PASSWORD:guest}
+        value-deserializer: io.github.roony11_1.tickets.core.application.event.TicketsEmitidosEvent

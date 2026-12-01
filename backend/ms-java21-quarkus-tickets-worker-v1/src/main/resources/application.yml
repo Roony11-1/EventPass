@@ -7,9 +7,6 @@ quarkus:
   management:
     enabled: true
     port: ${WORKER_MANAGEMENT_PORT:9000}
-  mongodb:
-    connection-string: ${MONGODB_URI:mongodb://localhost:27017/eventpass_tickets}
-    database: ${MONGODB_DATABASE:eventpass_tickets}
   jackson:
     serialization-inclusion: NON_NULL
   shutdown:
@@ -24,7 +21,7 @@ rabbitmq-password: ${RABBITMQ_PASSWORD:guest}
 mp:
   messaging:
     incoming:
-      ordenes-creada:
+      ordenes-creadas:
         connector: smallrye-rabbitmq
         exchange:
           name: eventpass

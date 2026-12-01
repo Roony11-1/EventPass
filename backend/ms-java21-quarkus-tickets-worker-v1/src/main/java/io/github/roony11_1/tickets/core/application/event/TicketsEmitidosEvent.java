@@ -8,8 +8,16 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 @RegisterForReflection
 public record TicketsEmitidosEvent(
     String ordenId,
-    List<String> ticketIds,
+    long eventoId,
+    List<TicketEmitido> tickets,
     Instant emittedAt)
 {
-    
+    @RegisterForReflection 
+    public record TicketEmitido(
+        String codigo,
+        long tipoEntradaId) 
+    {
+    }
+
+
 }
