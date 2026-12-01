@@ -30,10 +30,7 @@ public class OrdenCreadaConsumer
 
         try
         {
-            evento = objectMapper.readValue(
-                mensaje.getPayload(),
-                OrdenCreadaEvent.class
-            );
+            evento = objectMapper.readValue(mensaje.getPayload(), OrdenCreadaEvent.class);
         }
         catch (IOException e)
         {
