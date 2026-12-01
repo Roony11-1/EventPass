@@ -1,8 +1,9 @@
 @baseUrl = http://localhost:8080
 @password = 123456
 
-# automático, no copies nada
-@compradorId = {{login.response.body.$.usuarioId}}
+# IDs numéricos encadenados (Long) -> corre 1,2,3,4 EN ORDEN en esta sesión
+@compradorToken= {{login.response.body.$.token}}
+@compradorId = 1
 @eventoId = {{crearEvento.response.body.$.id}}
 @tipoEntradaId = {{crearEvento.response.body.$.tiposEntrada[0].id}}
 @ordenId = {{crearOrden.response.body.$.id}}
@@ -18,14 +19,14 @@ Content-Type: application/json
 
 { "nombre": "Usuario E2E", "email": "e2e@test.com", "password": "{{password}}", "rol": "COMPRADOR" }
 
-### 2. Login
+### 2. Login -> @compradorId = usuarioId (numero)
 # @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 { "email": "e2e@test.com", "password": "{{password}}" }
 
-### 3. Crear evento
+### 3. Crear evento -> @eventoId = id (numero), @tipoEntradaId = tiposEntrada[0].id (numero)
 # @name crearEvento
 POST {{baseUrl}}/api/eventos
 Content-Type: application/json
@@ -50,7 +51,7 @@ Content-Type: application/json
   "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 3 } ]
 }
 
-### 5. 3 tickets -> array @tickets (3) + @ticketIds + @ticketCodigos
+### 5. 3 tickets -> array @tickets + @ticketIds + @ticketCodigos
 # @name ticketsPorOrden
 GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 
