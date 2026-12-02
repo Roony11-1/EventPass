@@ -13,7 +13,9 @@ spring:
     password: ${SPRING_RABBITMQ_PASSWORD}
   jackson:
     default-property-inclusion: non_null
+
 messaging:
   broker: rabbitmq
+
 eventos-service:
   url: ${EVENTOS_SERVICE_URL}
