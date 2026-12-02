@@ -2,6 +2,7 @@ package io.github.roony11_1.ms_java21_springboot_ordenes_v1.infrastructure.messa
 
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import io.github.roony11_1.ms_java21_springboot_ordenes_v1.core.application.event.IOrdenEventPublisher;
@@ -14,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component 
 @RequiredArgsConstructor 
+@ConditionalOnProperty(name = "messaging.broker", havingValue = "rabbitmq", matchIfMissing = true)
 public class RabbitMqOrdenEventPublisher implements IOrdenEventPublisher
 {
     private final RabbitTemplate rabbitTemplate;

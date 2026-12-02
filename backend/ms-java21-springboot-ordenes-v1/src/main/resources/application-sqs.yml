@@ -1,0 +1,13 @@
+messaging:
+  broker: sqs
+
+spring:
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:us-east-1}
+      credentials:
+        access-key: ${AWS_ACCESS_KEY_ID}
+        secret-key: ${AWS_SECRET_ACCESS_KEY}
+      sqs:
+        endpoint: ${SQS_ENDPOINT:}
