@@ -1,4 +1,4 @@
-package io.github.roony11_1.tickets.infrastructure.messaging.rabbitmq;
+package io.github.roony11_1.tickets.infrastructure.messaging;
 
 import java.io.IOException;
 import java.util.concurrent.CompletionStage;
