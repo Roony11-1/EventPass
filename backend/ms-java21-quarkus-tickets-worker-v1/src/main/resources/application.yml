@@ -37,5 +37,5 @@ mp:
           name: eventpass
           type: topic
           durable: true
-        routing-key: tickets.emitidos
+        default-routing-key: tickets.emitidos
         default-content-type: application/json

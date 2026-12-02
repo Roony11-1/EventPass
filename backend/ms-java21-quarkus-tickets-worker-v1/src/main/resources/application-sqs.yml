@@ -13,4 +13,4 @@ mp:
     outgoing:
       tickets-emitidos:
         connector: smallrye-sqs
-        queue: tickets-emitidos
+        queue: q.tickets.tickets-emitidos
