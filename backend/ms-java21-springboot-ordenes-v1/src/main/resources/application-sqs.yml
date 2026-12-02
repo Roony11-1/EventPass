@@ -1,8 +1,13 @@
-messaging:
-  broker: sqs
-
 spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration
   cloud:
     aws:
+      sqs:
+        enabled: true
       region:
         static: ${AWS_REGION:us-east-1}
+
+messaging:
+  broker: sqs

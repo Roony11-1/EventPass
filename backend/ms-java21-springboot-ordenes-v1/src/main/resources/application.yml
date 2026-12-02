@@ -4,15 +4,22 @@ server:
 spring:
   application:
     name: ordenes-service
+
   mongodb:
     uri: ${SPRING_DATA_MONGODB_URI}
+
   rabbitmq:
     host: ${SPRING_RABBITMQ_HOST}
     port: ${SPRING_RABBITMQ_PORT}
     username: ${SPRING_RABBITMQ_USERNAME}
     password: ${SPRING_RABBITMQ_PASSWORD}
+
   jackson:
     default-property-inclusion: non_null
+  cloud:
+    aws:
+      sqs:
+        enabled: false
 
 messaging:
   broker: rabbitmq
