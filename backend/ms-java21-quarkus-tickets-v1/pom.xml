@@ -71,6 +71,11 @@
             <groupId>io.quarkiverse.amazonservices</groupId>
             <artifactId>quarkus-messaging-amazon-sqs</artifactId>
         </dependency>
+        <!-- Cliente Netty requerido por quarkus-amazon-services (Quarkus falla si falta). Versionado por quarkus-amazon-services-bom. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+        </dependency>
 
         <!-- MongoDB Panache -->
         <dependency>
