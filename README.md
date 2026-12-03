@@ -1,4 +1,4 @@
-# EventPass
+﻿# EventPass
 
 Monorepo de microservicios para gestión de eventos, órdenes y tickets
 (JVY0101 - Evaluación Parcial N°2).
@@ -6,144 +6,219 @@ Monorepo de microservicios para gestión de eventos, órdenes y tickets
 Todo el tráfico externo entra por el **gateway** (`:8080`); los servicios
 hablan entre sí por la red interna de Docker.
 
-| Servicio | Stack | Dato | Puerto interno |
-|---|---|---|---|
-| `gateway-service` | Spring Cloud Gateway (WebFlux) | rutas | 8080 host |
-| `ms-java21-springboot-ordenes-v1` | Spring Boot 4.1 + Feign + AMQP | MongoDB `eventpass_ordenes` | interno |
-| `bff-auth-service` | Spring Boot 4.1 + JWT propio | Postgres `eventpass_auth` | interno |
-| `eventos-service` | Spring Boot 4.1 + JPA | Postgres `eventpass_eventos` | interno |
-| `ms-java21-quarkus-tickets-v1` | Quarkus 3.40 (JVM) + REST **reactivo** (`Uni`, Reactive Panache Mongo, Reactive Messaging) | MongoDB `eventpass_tickets` | interno |
-| `ms-java21-quarkus-tickets-worker-v1` | Quarkus 3.40 + Reactive Messaging, **imagen nativa** (GraalVM/Mandrel) | **sin BD**; RabbitMQ | interno (`:9000` health) |
+## Servicios
 
-### Flujo principal
+| Servicio | Qué es / qué usa | Versión | JDK | Entorno | Base de datos |
+|---|---|---|---|---|---|
+| `gateway-service` | **Spring Cloud Gateway** (WebFlux); enruta `/api/**`, sin lógica de negocio | **Spring Boot 4.1.1** · **Spring Cloud** 2025.1.3 | 21 | local · AWS | sin BD |
+| `ms-java21-springboot-ordenes-v1` | **Spring Boot** + Feign + AMQP/SQS; órdenes, reserva de aforo, eventos `orden.creada`/`tickets.emitidos` | **Spring Boot 4.1.1** | 21 | local · AWS | **MongoDB** `eventpass_ordenes` (local) · **DocumentDB** (AWS) |
+| `bff-auth-service` | **Spring Boot** BFF; registro/login, **JWT propio** (`JWT_SECRET`), `/api/auth` | **Spring Boot 4.1.1** · JWT 0.12.6 | 21 | local · AWS | **PostgreSQL** `eventpass_auth` (local) · **RDS PostgreSQL** (AWS) |
+| `eventos-service` | **Spring Boot** + JPA; eventos, aforo, tipos de entrada, reserva | **Spring Boot 4.1.1** | 21 | local · AWS | **PostgreSQL** `eventpass_eventos` (local) · **RDS PostgreSQL** (AWS) |
+| `ms-java21-quarkus-tickets-v1` | **Quarkus JVM** reactivo (`Uni`, Reactive Panache, Reactive Messaging); emite/persiste/valida tickets | Quarkus 3.40.1 | 21 | local · AWS | **MongoDB** `eventpass_tickets` (local) · **DocumentDB** (AWS) |
+| `ms-java21-quarkus-tickets-worker-v1` | **Quarkus NATIVO**; consumer `orden.creada` → publica `tickets.emitidos`; sin BD; health `:9000/q/health/live` | Quarkus 3.40.1 | **nativo** (binario; bytecode 21; builder **Mandrel 25**) | local · AWS | sin BD; **RabbitMQ local** · **SQS AWS** |
 
-`POST /api/v1/ordenes` → reserva de aforo en eventos (Feign) →
-`orden.creada` (RabbitMQ `eventpass`, routing `orden.creada`) →
-**`tickets-worker`** (nativo, único consumidor de `q.tickets.ordenes-creadas`,
-único que publica `tickets.emitidos`) →
-**`tickets-service` (`ms-java21-quarkus-tickets-v1`)** reactivo consume
-`tickets.emitidos` (`q.tickets.tickets-emitidos`, routing `tickets.emitidos`),
-persiste **un ticket por unidad** en Mongo `eventpass_tickets.tickets`
-(índice único en `codigo`, `id=null`→insert) y ack/nack →
-ordenes-service marca orden `EMITIDA`.
+Mensajería: **RabbitMQ** `eventpass` en local; **Amazon SQS** en AWS
+(`profile sqs` + `application-sqs.yml`). `tickets-worker` **sólo** se construye nativo en CI; en local (compose) usa su `Dockerfile` JVM.
 
-- `ordenId`, `eventoId`, `tipoEntradaId` se propagan al evento.
-- Worker valida `ordenId`, `eventoId>0`, `items`, `cantidad>0`, `tipoEntradaId>0`;
-  `codigo` = `UUID`. `nack` explícito si `procesar`/`publicar` falla; `nack` en evento vacío.
-- `tickets-service` valida `codigo`/`ordenId`, `eventoId>0`, `tipoEntradaId>0`;
-  `Uni` siempre suscrita; sin `@Blocking`; `nack` en fallo.
-- Tickets (`/api/v1/tickets`): **`GET /{id}`** sólo `_id` ObjectId (**no** cae a `codigo`);
-  **`GET /por-codigo/{codigo}`** sólo `codigo`; **`GET /por-orden/{ordenId}`**; **`POST /{codigo}/validar`**.
-  Errores `TIC-400`(inválido/no REST)/`TIC-404`/`TIC-409`/`TIC-422`.
-- Ordenes: `POST /api/v1/ordenes` → **202**; **`GET /api/v1/ordenes/{id}`** (no `/por-orden`); `POST /api/v1/ordenes` `@Valid` → **400 `INVALID_INPUT`**.
-- `POST /api/eventos` `@Valid` → **400**; eventos-service por Feign reserva aforo.
+## Flujo principal
+
+Una historia, en hitos. **Ana** es a la vez **cliente** (compradora) y **productora** (dueña del evento; roles del sistema `COMPRADOR`/`STAFF`, sin reescribir `bff-auth`). 
+
+Ejemplo real: **Ana publica un evento**, **compra 3 entradas** para sí misma, el sistema **emite 3 tickets**, y luego **Ana va al evento y valida sus propios tickets** en la puerta. 
+
+### Hito 0 - Ana se registra e inicia sesión
+```http
+POST /api/auth/registro            201 (409 si ya existe)
+{ "nombre": "Ana", "email": "ana@test.com", "password": "123456", "rol": "COMPRADOR" }
+
+POST /api/auth/login               -> token JWT
+{ "email": "ana@test.com", "password": "123456" }
+```
+
+### Hito 1 - productora crea un evento con aforo
+```http
+POST /api/eventos                  -> evento con id
+{
+  "nombre": "Festival", "descripcion": "3 tickets", "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena", "aforoTotal": 10, "tiposEntrada": [ { "nombre": "General", "precio": 15000 } ]
+}
+```
+Reserva de aforo vía Feign a `eventos-service`. `@Valid` → **400**.
+
+### Hito 2 - Ana (cliente) compra 3 entradas para sí misma
+```http
+POST /api/v1/ordenes               -> 202 (creada async); @Valid -> 400 INVALID_INPUT
+{ "eventoId": 1, "compradorId": 1, "items": [ { "tipoEntradaId": 1, "cantidad": 3 } ] }
+```
+**ordenes-service** reserva aforo (Feign), persiste orden `CREADA`, y publica **`orden.creada`**
+(routing `orden.creada`, cola `q.tickets.ordenes-creadas`, exchange `eventpass`, topic, durable; local RabbitMQ · nube SQS):
+
+```json
+{                                  // evento "orden.creada" (OrdenCreadaEvent)
+  "ordenId": "665f...e1", "eventoId": 1, "compradorId": 1,
+  "items": [ { "tipoEntradaId": 1, "cantidad": 3 } ],
+  "createdAt": "2026-12-03T18:00:00Z"
+}
+```
+`ordenId`, `eventoId`, `tipoEntradaId` se propagan; `eventoId>0`, `cantidad>0`, `tipoEntradaId>0`.
+
+### Hito 3 — `tickets-worker` (nativo) procesa `orden.creada`
+Único consumidor de `q.tickets.ordenes-creadas`. Valida el evento (no vacío; `ordenId`; `eventoId>0`; `items`; `cantidad>0`; `tipoEntradaId>0`),
+genera **un ticket por unidad** (3 unidades → 3 tickets; `codigo` = UUID), `ack` sólo si todo OK; `nack` explícito en fallo o evento vacío.
+Publica **un solo** `tickets.emitidos` (routing `tickets.emitidos`, cola `q.tickets.tickets-emitidos`):
+
+```json
+{                                  // evento "tickets.emitidos" (TicketsEmitidosEvent)
+  "ordenId": "665f...e1", "eventoId": 1,
+  "tickets": [
+    { "codigo": "3f2a...", "tipoEntradaId": 1 },
+    { "codigo": "9c1b...", "tipoEntradaId": 1 },
+    { "codigo": "a7d4...", "tipoEntradaId": 1 }
+  ],
+  "emittedAt": "2026-12-03T18:00:01Z"
+}
+```
+
+### Hito 4 — `tickets-service` persiste un ticket por unidad
+**`ms-java21-quarkus-tickets-v1`** consume `tickets.emitidos`, valida (`codigo`, `ordenId`, `eventoId>0`, `tipoEntradaId>0`),
+inserta en Mongo `eventpass_tickets.tickets`, `ack`/`nack`; `Uni` siempre suscrita, sin `@Blocking`. Índice único en `codigo`; `id=null`→insert.
+
+```json
+{                                  // documento tickets.tickets (TicketDocument)
+  "_id": "...", "codigo": "3f2a...", "ordenId": "665f...e1",
+  "eventoId": 1, "tipoEntradaId": 1, "estado": "EMITIDO", "createdAt": "2026-12-03T18:00:01Z"
+}
+```
+Tickets API (`/api/v1/tickets`): **`GET /{id}`** sólo `_id` ObjectId (no cae a `codigo`); **`GET /por-codigo/{codigo}`**;
+**`GET /por-orden/{ordenId}`**; **`POST /{codigo}/validar`**. Errores `TIC-400`/`TIC-404`/`TIC-409`/`TIC-422`.
+
+### Hito 5 — ordenes marca la orden `EMITIDA`
+ordenes-service escucha `tickets.emitidos` (`q.ordenes.tickets-emitidos` / `q.tickets.tickets-emitidos`); orden `CREADA` → **`EMITIDA`**.
+`GET /api/v1/ordenes/{id}` (no `/por-orden`) → `"estado":"EMITIDA"`, `ticketIds`. **Ordenes**: `POST /api/v1/ordenes`→202; `@Valid`→400 `INVALID_INPUT`.
+
+### Hito 6 - Ana va al evento y valida sus tickets
+```http
+POST /api/v1/tickets/{codigo}/validar     EMITIDO -> VALIDADO; 409 TIC-409 si re-valida; 404 TIC-404
+```
 
 ## Requisitos
 
 - Docker Desktop en ejecución
 - Java 21 + Maven (solo si corres un servicio fuera de Docker)
 
-## Puesta en marcha (2 comandos)
+## Puesta en marcha (local, 2 comandos)
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-Eso levanta MongoDB + RabbitMQ + Postgres auth + Postgres eventos + los 6 servicios.
-API en `http://localhost:8080`:
-
-- `POST /api/auth/registro`, `POST /api/auth/login`
-- `GET/POST /api/eventos`, `POST /api/eventos/{id}/reservar`
-- `POST /api/v1/ordenes`, `GET /api/v1/ordenes/{id}`
-- `GET /api/v1/tickets/{id}`, `GET /api/v1/tickets/por-codigo/{codigo}`,
-  `GET /api/v1/tickets/por-orden/{ordenId}`, `POST /api/v1/tickets/{codigo}/validar`
-
-En **compose**, `tickets-worker` se construye con `Dockerfile` **JVM**;
-la publicación **nativa** es aparte (CI/GHCR), ver abajo. La imagen nativa
-no cambia variables; management `:9000`.
+Levanta **todo en local** sin AWS; API en `http://localhost:8080`. Toda la configuración va por variables de entorno (`.env.example`); sin `.env` completo el compose falla.
 
 ## Probar
 
-[`requests/e2e.http`](requests/e2e.http) (VS Code REST Client / Postman), **en orden**.
-`@name` obligatorio (`registro`, `login`, `crearEvento`, `crearOrden`, `ticketsPorOrden`, `ordenEmitida`…).
-Variables encadenadas: `@eventoId`, `@tipoEntradaId`, `@ordenId`, `@ticketId1/2/3`, `@ticketIds`,
-`@codigo1/2/3`, `@ordenTicketIds`. Si `POST /api/v1/ordenes` da **400** o `ticketsPorOrden` devuelve `[]`,
-esas variables quedan vacías. `POST /api/v1/ordenes`=**202**; `GET /api/v1/ordenes/{id}`.
-Espera `tickets.emitidos`. Petición 9/14 `/por-codigo`; petición 15 `GET /api/v1/ordenes/{{ordenId}}`.
+[`requests/e2e.http`](requests/e2e.http) (VS Code REST Client / Postman), **en orden** (`@name` obligatorio; variables encadenadas
+`@eventoId`, `@tipoEntradaId`, `@ordenId`, `@ticketId1/2/3`, `@codigo1/2/3`, `@ordenTicketIds`, …; `@baseUrl=http://localhost:8080`).
+
+Es un **test end-to-end (e2e) HTTP** contra el sistema levantado: recorre el flujo principal completo y **valida el estado real**:
+1) registra y loguea; 2) crea evento; 3) crea orden (→202); 4) espera `tickets.emitidos`, obtiene los 3 tickets `por-orden`;
+5) orden `EMITIDA`; 6) verifica ticket por `_id`, por `codigo`, `por-orden`; 7) **valida** los 3 tickets (`EMITIDO→VALIDADO`, `409` al re-validar, `404` inexistente).
+Corre el archivo entero de arriba abajo; si `POST /api/v1/ordenes` da 400 o `ticketsPorOrden` devuelve `[]`, las variables quedan vacías.
+Peticiones sueltas en `requests/*.http` (`auth`, `eventos`, `ordenes`, `tickets`). 
+
+## Arquitectura · diagrama (alcance local + nube)
+
+Un único diagrama, mismo comportamiento funcional; cambian **infraestructura** y **mensajería** (local RabbitMQ · nube SQS `profile sqs` + `application-sqs.yml`).
+
+```mermaid
+flowchart TB
+  %% ============ ALCANCE LOCAL ============
+  subgraph l_local["LOCAL · docker compose"]
+    direction TB
+    l_gw["gateway-service"] 
+    l_gw --> l_ord["ordenes-service"]
+    l_gw --> l_bff["bff-auth-service"]
+    l_gw --> l_evt["eventos-service"]
+    l_gw --> l_tk["tickets-service"]
+    l_ord -. "reserva aforo" .-> l_evt
+    l_ord <==>|"mensajería"| l_rabbit[("RabbitMQ")]
+    l_rabbit <==>|"orden.creada"| l_worker["tickets-worker"]
+    l_rabbit <==>|"tickets.emitidos"| l_tk
+    l_rabbit <==>|"tickets.emitidos"| l_ord
+    l_ord --- l_mongo[("MongoDB")]
+    l_tk --- l_mongo
+    l_bff --- l_pg1[("PostgreSQL")]
+    l_evt --- l_pg2[("PostgreSQL")]
+  end
+  l_client(["Cliente"]) --> l_gw
+
+  %% ============ NUBE AWS ============
+  subgraph a_aws["NUBE · AWS"]
+    direction TB
+    a_apigw["API Gateway"]
+    a_apigw --> a_vlink["VPC Link"] --> a_alb["ALB"]
+    subgraph a_vpc["VPC"]
+      direction TB
+      subgraph a_ecs["ECS Fargate cluster"]
+        direction TB
+        a_fargate["gateway · ordenes-service · tickets-service · bff-auth-service · eventos-service"]
+      end
+      a_alb --> a_fargate
+      a_fargate --- a_doc[("DocumentDB")]
+      a_fargate --- a_rds[("RDS PostgreSQL")]
+      a_ep["VPC endpoint · SQS"]
+      a_fargate <==>|"colas · via VPC endpoint"| a_ep
+    end
+    a_sqs_in[("SQS · orden.creada")]
+    a_sqs_out[("SQS · tickets.emitidos")]
+    a_ep --> a_sqs_in
+    a_sqs_out --> a_ep
+    a_sqs_in <==>|"consume"| a_lambda["AWS Lambda · tickets-worker"]
+    a_lambda <==>|"emite tickets.emitidos"| a_sqs_out
+  end
+  a_client(["Cliente"]) --> a_apigw
+```
+
+- **Local:** `docker compose up --build`, gateway, **RabbitMQ**, **Mongo local**, **Postgres local**; sin AWS.
+- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; IAM; imágenes `eventpass-*`.
+- **Amazon SQS es servicio regional gestionado: va FUERA de la VPC.** **El clúster ECS se comunica con las colas a través de VPC endpoints** (SQS). **Sin RabbitMQ en nube.** `profile sqs` + `application-sqs.yml`.
+- **`tickets-worker` ES AWS Lambda** (no ECS, **fuera del clúster Fargate**, regional): **enchufado a SQS**; **consume** `orden.creada` (`SQS · orden.creada` / `q.tickets.ordenes-creadas`) y **emite** `tickets.emitidos` (`SQS · tickets.emitidos` / `q.tickets.tickets-emitidos`). `profile sqs` + `application-sqs.yml`, IAM mínimo. En local sigue siendo contenedor RabbitMQ; la CI construye su imagen **Quarkus nativa** `eventpass-tickets-worker` (`Dockerfile.native`), no altera su contrato funcional.
+- **No implementado:** **Amazon Cognito** (fuera de alcance); **`bff-auth-service` sin cambios**. **No `terraform apply` aquí.**
+
+## CI/CD · GitHub Actions + GHCR
+
+Workflow [`Build & Push Backend to GHCR`](.github/workflows/docker-publish.yml). **La rama `main` no cambia.**
+
+**Disparo:** `on.push.branches=[main]`. Corre **sólo cuando se actualiza `main`**, normalmente al fusionar un PR.
+No corre al abrir/actualizar/cerrar PR; **no publica en PR**. `main` protegida **sólo PR**; el workflow **no** hace `git push`; `contents: read`. Convive con la protección de rama.
+
+**Pipeline por servicio (sin saltarse nada):**
 
 ```text
-@baseUrl = http://localhost:8080
+checkout -> setup-buildx
+  1) Build (verify, no push)            [push:false; platforms:linux/amd64]
+  2) sólo si (1) OK -> login GHCR -> metadata -> Build & push   [push:true]
 ```
+**Si la verificación correspondiente falla, ese servicio NO se publica.** Cada servicio es **independiente** (`fail-fast: false`): un fallo no bloquea a los demás.
 
-## Tests y build por servicio
+**Servicios / imágenes (GHCR `ghcr.io/<owner>`, tags `latest` + `sha-<sha>`, `linux/amd64`):**
 
-```bash
-cd backend/ms-java21-springboot-ordenes-v1
-EVENTOS_SERVICE_URL=http://localhost:8082 SPRING_MONGODB_URI=mongodb://localhost:27017/eventpass_ordenes ./mvnw test
-cd backend/eventos-service && ./mvnw test
-cd backend/gateway-service && ./mvnw test
-cd backend/ms-java21-quarkus-tickets-v1 && ./mvnw test
-cd backend/ms-java21-quarkus-tickets-worker-v1 && ./mvnw test
-```
+| Job | Servicio | Dockerfile | Imagen |
+|---|---|---|---|
+| `publish-jvm` | gateway-service | `Dockerfile` | `eventpass-gateway-service` |
+| `publish-jvm` | ordenes | `Dockerfile` | `eventpass-ordenes-service` |
+| `publish-jvm` | bff-auth-service | `Dockerfile` | `eventpass-bff-auth-service` |
+| `publish-jvm` | eventos-service | `Dockerfile` | `eventpass-eventos-service` |
+| `publish-jvm` | **tickets-service (JVM, NO nativo)** `ms-java21-quarkus-tickets-v1` | `Dockerfile` | `eventpass-tickets-service` |
+| `publish-worker-native` | **tickets-worker NATIVO** `ms-java21-quarkus-tickets-worker-v1` | `Dockerfile.native` | `eventpass-tickets-worker` |
 
-Toda la configuración va por variables de entorno (`.env.example`); sin `.env` completo el compose falla.
-`ms-java21-quarkus-tickets-v1`: `SERVER_PORT`, `MONGODB_URI`, `MONGODB_DATABASE`, `RABBITMQ_*`.
-`tickets-worker`: `RABBITMQ_*`, `WORKER_MANAGEMENT_PORT` (9000); **sin `MONGODB_*`**.
+**Solo `publish-worker-native` es nativo; `tickets-service` va JVM.**
 
-## Arquitectura · diagrama local vs nube
-
-Diagrama: [`docs/DiagramaCloudFinal.drawio.html`](docs/DiagramaCloudFinal.drawio.html).
-Explicación **local vs nube** + alcance: [`docs/arquitectura-local-vs-nube.md`](docs/arquitectura-local-vs-nube.md).
-
-- **Local:** `docker compose up --build`, gateway `:8080`, RabbitMQ `eventpass`, Mongo `mongo:7`, Postgres; sin AWS.
-- **Nube = AWS sí o sí** (diagrama): AWS API Gateway + VPC LINK + ALB + ECS Fargate + RDS + DocumentDB + Amazon SQS + VPC endpoints; mismo comportamiento funcional.
-- **Nube requiere `application-sqs.yml` + `profile sqs`**: `QUARKUS_PROFILE=sqs` / `SPRING_PROFILES_ACTIVE=sqs`, `messaging.broker=sqs`, `smallrye-sqs`, `AWS_REGION`, `application-sqs.yml` (`-sqs`); `quarkus-messaging-amazon-sqs` añadido a `ms-ticket-quarkus`. (RabbitMQ sólo local.)
-- **Terraform se usará** para implementar la arquitectura AWS del diagrama (IaC reproducible, `plan/apply`, state, VPC/subnets/IGW/NAT/VPC Link/API Gateway/ALB/ECS Fargate/RDS/DocumentDB/SQS/VPC endpoints/IAM; sin secretos; **no `terraform apply` aquí**; CI sólo build→GHCR). No se afirma AWS ya desplegado.
-- **NO implementado:** **Amazon Cognito** (fuera de alcance); **`bff-auth-service` se queda tal cual está ahora** (JWT propio + Postgres `eventpass_auth`, `/api/auth`, `AUTH_SERVICE_URL`, sin cambios; sin Cognito).
-
-## CI/CD · Docker publish (GHCR)
-
-Workflow: [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml)
-(`Build & Push Backend to GHCR`, GHCR `ghcr.io/<owner>/...`, `packages: write`,
-`GITHUB_TOKEN`, `permissions: contents: read`).
-
-**Cuándo corre — PR fusionado a `main`, no al abrir PR:**
-
-```yaml
-on:
-  pull_request:
-    types: [closed]
-    branches: [main]
-if: github.event.pull_request.merged == true
-```
-
-- **No** se ejecuta al **hacer el PR** (`opened`, `synchronize`, `reopened`); corre al **fusionarlo** (`closed` + `merged`).
-- `main` sigue **bloqueado a solo PR**; este workflow **no** publica en el PR, solo tras merge.
-- No corre en `push` directo a `main` (salvo lo que añada `workflow_dispatch`; no incluido).
-
-**Verificación + no publicar si falla (por carpeta/servicio):**
-
-- `strategy.fail-fast: false`, cada servicio en su `context`/`dockerfile`, independiente.
-- **Paso `Build (verify, no push)`** primero; **solo si tiene éxito** se login + **`push: true`**.
-- **`docker/build-push-action` no publica nada si el build falla**; si **un servicio falla, ese servicio no se publica**, los demás sí.
-- Tags `latest` + `sha-<sha>`, `platforms: linux/amd64`, `cache-from/to type=gha`.
-- **Job `publish-jvm`** (5): `eventpass-gateway-service`, `eventpass-ordenes-service`,
-  `eventpass-bff-auth-service`, `eventpass-eventos-service`, `eventpass-tickets-service`.
-
-**Worker NATIVO (`publish-worker-native`):** `ms-java21-quarkus-tickets-worker-v1`
-imagen **`eventpass-tickets-worker`** con **`Dockerfile.native`** (`Dockerfile` JVM sólo para compose).
-Mandrel builder + `mvnw package -Dnative -DskipTests`, `quarkus-micro-image`, `EXPOSE 9000`, `USER 1001`.
-**Verifica que funciona:** `Build native (verify, no push)` + **smoke test** `docker run` +
-**`curl /q/health/live` en `:9000`** (`quarkus-smallrye-health`, `quarkus.management.enabled`,
-**no** readiness contra Rabbit) → sólo entonces **`Build native and push`**. Si build/smoke falla, **no se publica**.
-Mismo `if merged`. RabbitMQ no es necesario para el smoke.
-
-**`Dockerfile`s usados:**
-`gateway-service`, `ms-java21-springboot-ordenes-v1`, `bff-auth-service`, `eventos-service`,
-`ms-java21-quarkus-tickets-v1`, `ms-java21-quarkus-tickets-worker-v1/Dockerfile[.native]`.
-
-**Pull (ejemplo):**
+- **Worker nativo:** builder `ubi9-quarkus-mandrel-builder-image:jdk-25` (Quarkus 3.40.1 nativo requiere **Mandrel 25**; bytecode Java 21); `mvnw package -Dnative -DskipTests`; runtime `ubi9-quarkus-micro-image`, `USER 1001`, `EXPOSE 9000`.
+  **Verificación extra:** `Build native (verify, no push)` + **smoke test** `docker run` + **`curl /q/health/live :9000`** (`quarkus-smallrye-health`, `quarkus.management.enabled`, `http.host-enabled=false`, `WORKER_MANAGEMENT_PORT`), **RabbitMQ efímero** para que la liveness de messaging esté `UP`, reintentos + `trap` cleanup; sólo entonces `Build native and push`. Si build/smoke falla, **no se publica**. 
+- **Maven en Docker:** `mvnw`/`.mvn` (wrapper, LF, `+x`), `maven:3.9-eclipse-temurin-21`, `eclipse-temurin:21-jre-jammy`, **Java 21**; `dependency:go-offline`; `-B -ntp`, **sin `-q`**. 
+- **Permisos mínimos:** `contents: read`, `packages: write`, **`actions: write`** (workflow + job; job reemplaza). GHCR `secrets.GITHUB_TOKEN`. **No** `contents: write`. 
+- **Caché BuildKit:** `cache-from: type=gha`, `cache-to: type=gha,mode=max`; `actions: write` permite escribir GitHub Actions cache. `docker/setup-buildx-action@v3`. 
 
 ```bash
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u <user> --password-stdin
@@ -151,12 +226,23 @@ docker pull ghcr.io/<owner>/eventpass-tickets-worker:latest
 docker pull ghcr.io/<owner>/eventpass-tickets-service:latest
 ```
 
-**Nota worker:** consumer `orden.creada` + publisher `tickets.emitidos`; **sin Mongo**;
-`auto-acknowledgement:false`, `ack`/`nack`; `@RegisterForReflection`.
-**`ms-ticket-quarkus`** sólo REST + consume `tickets.emitidos`; `buscarPorId`/`buscarPorCodigo` separados;
-`TicketDocument` `@BsonId ObjectId id` + `@MongoEntity(collection="tickets")`.
+## CI/CD · Deploy a AWS con Terraform (pendiente — *por crear*)
+
+Se **añadirá** un workflow nuevo `.github/workflows/deploy-aws.yml` (*por crear*; **no incluido**) que, sobre infraestructura Terraform, **despliegue a AWS**:
+
+```yaml
+on:
+  push:
+    branches: [main]            # ramas actuales se mantienen; main protegida
+  workflow_dispatch:            # disparo manual
+```
+- **Terraform** (`hashicorp/aws`): `terraform init` + `terraform plan`, y `apply` controlado en un environment protegido (no en PR); state remoto (S3 + DynamoDB lock). 
+- Provisiona la arquitectura AWS del diagrama: VPC/subnets/IGW/NAT, VPC Link, API Gateway, ALB, **ECS Fargate** (sin el worker), **AWS Lambda `tickets-worker`** (fuera de la VPC, enchufado a SQS `orden.creada`→`tickets.emitidos`), RDS, DocumentDB, **SQS** (fuera de la VPC), VPC endpoints, **IAM** mínimo, secrets (SSM/Secrets Manager). 
+- Usa las imágenes `eventpass-*` ya publicadas en GHCR/ECR (CI build→push separado). 
+- **OIDC** `id-token: write` para rol AWS sin secretos de larga duración. 
+- **No Amazon Cognito.** `bff-auth-service` sin cambios. 
 
 ## Ramas
 
 `main` (estable, **sólo PR**) ← `dev` ← `feature/<servicio>`. Commits descriptivos
-(`feat:`, `fix:`, `docs:`). **Docker publish a GHCR sólo al fusionar PR a `main`.**
+(`feat:`, `fix:`, `docs:`). **Docker publish a GHCR sólo al actualizar `main` (`on.push`; normalmente tras fusionar PR).**
