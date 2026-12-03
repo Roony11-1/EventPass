@@ -30,6 +30,9 @@ public class OrdenCreadaProcesor
 
     private void validarReglasDeNegocio(OrdenCreadaEvent evento)
     {
+        if (evento.ordenId() == null || evento.ordenId().isBlank())
+            throw new IllegalArgumentException("ordenId es obligatorio");
+
         if (evento.eventoId() <= 0)
             throw new IllegalArgumentException("eventoId debe ser > 0");
 

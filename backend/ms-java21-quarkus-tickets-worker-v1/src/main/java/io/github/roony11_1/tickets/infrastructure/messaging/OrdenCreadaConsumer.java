@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.roony11_1.tickets.core.application.event.OrdenCreadaEvent;
 import io.github.roony11_1.tickets.core.application.usecase.ProcesarOrdenCreadaUseCase;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 
@@ -29,13 +30,21 @@ public class OrdenCreadaConsumer
         {
             evento = objectMapper.readValue(mensaje.getPayload(), OrdenCreadaEvent.class);
         }
-        catch (IOException e)
+        catch (IOException | RuntimeException e)
         {
             return mensaje.nack(e);
         }
 
+        // evento null (ej. payload "null") -> rechazar
+        if (evento == null)
+            return mensaje.nack(new IllegalArgumentException("Evento vacío"));
+
+        // nack explícito si procesar/publicar falla; ack solo si todo OK
         return useCase.procesar(evento)
-            .subscribeAsCompletionStage()
-            .thenCompose(ignored -> mensaje.ack());
+            .onItem()
+            .transformToUni(ignored -> Uni.createFrom().completionStage(mensaje.ack()))
+            .onFailure()
+            .recoverWithUni(e -> Uni.createFrom().completionStage(mensaje.nack(e)))
+            .subscribeAsCompletionStage();
     }
 }

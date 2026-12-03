@@ -32,8 +32,8 @@ public class ProcesarOrdenCreadaUseCase
                     Instant.now()
                 );
 
-                return Uni.createFrom().completionStage(
-                    publisher.publicar(salida));
+                // publisher ya devuelve Uni<Void>; no envolver en completionStage
+                return publisher.publicar(salida);
             });
     }
 }

@@ -1,8 +1,8 @@
 package io.github.roony11_1.tickets.core.application.event;
 
-import java.util.concurrent.CompletionStage;
+import io.smallrye.mutiny.Uni;
 
-public interface ITicketEmitidosPublisher 
+public interface ITicketEmitidosPublisher
 {
-    CompletionStage<Void> publicar(TicketsEmitidosEvent evento);
+    Uni<Void> publicar(TicketsEmitidosEvent evento);
 }
