@@ -6,24 +6,29 @@ import java.util.Optional;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Indexes;
 
-import io.quarkus.mongodb.panache.PanacheMongoRepository;
-import jakarta.annotation.PostConstruct;
+import io.quarkus.mongodb.panache.reactive.ReactivePanacheMongoRepository;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 
-@ApplicationScoped 
-public class TicketMongoRepository implements PanacheMongoRepository<TicketDocument>
+@ApplicationScoped
+public class TicketMongoRepository implements ReactivePanacheMongoRepository<TicketDocument>
 {
-    @PostConstruct
-    void crearIndices()
+    Uni<Void> crearIndices()
     {
-        mongoCollection().createIndex(Indexes.ascending("codigo"), new IndexOptions().unique(true));
+        return mongoCollection()
+            .createIndex(
+                Indexes.ascending("codigo"),
+                new IndexOptions().unique(true)
+            )
+            .replaceWithVoid();
     }
-    public List<TicketDocument> buscarPorOrden(String ordenId)
+
+    public Uni<List<TicketDocument>> buscarPorOrden(String ordenId)
     {
         return find("ordenId", ordenId).list();
     }
 
-    public Optional<TicketDocument> buscarPorCodigo(String codigo)
+    public Uni<Optional<TicketDocument>> buscarPorCodigo(String codigo)
     {
         return find("codigo", codigo).firstResultOptional();
     }

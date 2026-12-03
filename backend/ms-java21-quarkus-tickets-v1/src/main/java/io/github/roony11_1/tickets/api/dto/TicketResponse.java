@@ -6,9 +6,7 @@ import io.github.roony11_1.tickets.core.domain.models.TicketEstado;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @Data 
 @Builder
