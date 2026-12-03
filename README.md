@@ -189,36 +189,37 @@ flowchart TB
 
 Workflow [`Build & Push Backend to GHCR`](.github/workflows/docker-publish.yml). **La rama `main` no cambia.**
 
-**Disparo:** `on.push.branches=[main]`. Corre **sólo cuando se actualiza `main`**, normalmente al fusionar un PR.
-No corre al abrir/actualizar/cerrar PR; **no publica en PR**. `main` protegida **sólo PR**; el workflow **no** hace `git push`; `contents: read`. Convive con la protección de rama.
+**Disparo:** `on.push.branches=[main]`. Corre **sólo cuando se actualiza `main`**, normalmente al fusionar un PR. `paths-ignore` (`docs/**`, `requests/**`, `**/*.md`, `**/*.drawio`, `**/*.html`): un cambio **sólo de documentación no relanza**. No corre al abrir/actualizar/cerrar PR; **no publica en PR**; `main` protegida **sólo PR**; el workflow **no** hace `git push`; `contents: read`. Convive con la protección de rama.
+
+**Rebuild sólo lo que cambió (por servicio):** job `changes` + `dorny/paths-filter@v3` detecta qué rutas cambiaron; **sólo se reconstruye/publica el servicio cuyo `context` cambió**, o **todos** si cambia `infra` (`.github/workflows/docker-publish.yml`, `.gitattributes`). Un push relevante que no toca `backend/<svc>` **no** reconstruye ese servicio. `type=gha` cache evita recompilar capas sin cambios. (Sigue pidiendo confirmación en GitHub real.)
+
+**Jobs independientes en paralelo (sin matriz estática, sin `fail-fast`):** un servicio que falla **no** bloquea a los demás. `needs: changes`. 
 
 **Pipeline por servicio (sin saltarse nada):**
-
 ```text
 checkout -> setup-buildx
-  1) Build (verify, no push)            [push:false; platforms:linux/amd64]
-  2) sólo si (1) OK -> login GHCR -> metadata -> Build & push   [push:true]
+  1) Build (verify, no push)   [push:false; linux/amd64]
+  2) sólo si (1) OK -> login GHCR -> metadata -> Build & push  [push:true]
 ```
-**Si la verificación correspondiente falla, ese servicio NO se publica.** Cada servicio es **independiente** (`fail-fast: false`): un fallo no bloquea a los demás.
+**Si la verificación correspondiente falla, ese servicio NO se publica.**
 
 **Servicios / imágenes (GHCR `ghcr.io/<owner>`, tags `latest` + `sha-<sha>`, `linux/amd64`):**
 
 | Job | Servicio | Dockerfile | Imagen |
 |---|---|---|---|
-| `publish-jvm` | gateway-service | `Dockerfile` | `eventpass-gateway-service` |
-| `publish-jvm` | ordenes | `Dockerfile` | `eventpass-ordenes-service` |
-| `publish-jvm` | bff-auth-service | `Dockerfile` | `eventpass-bff-auth-service` |
-| `publish-jvm` | eventos-service | `Dockerfile` | `eventpass-eventos-service` |
-| `publish-jvm` | **tickets-service (JVM, NO nativo)** `ms-java21-quarkus-tickets-v1` | `Dockerfile` | `eventpass-tickets-service` |
+| `publish-gateway` | gateway-service | `Dockerfile` | `eventpass-gateway-service` |
+| `publish-ordenes` | ordenes `ms-java21-springboot-ordenes-v1` | `Dockerfile` | `eventpass-ordenes-service` |
+| `publish-bff` | bff-auth-service | `Dockerfile` | `eventpass-bff-auth-service` |
+| `publish-eventos` | eventos-service | `Dockerfile` | `eventpass-eventos-service` |
+| `publish-tickets` | **tickets-service (JVM, NO nativo)** `ms-java21-quarkus-tickets-v1` | `Dockerfile` | `eventpass-tickets-service` |
 | `publish-worker-native` | **tickets-worker NATIVO** `ms-java21-quarkus-tickets-worker-v1` | `Dockerfile.native` | `eventpass-tickets-worker` |
 
-**Solo `publish-worker-native` es nativo; `tickets-service` va JVM.**
+**Sólo `publish-worker-native` es nativo; `tickets-service` va JVM.**
 
-- **Worker nativo:** builder `ubi9-quarkus-mandrel-builder-image:jdk-25` (Quarkus 3.40.1 nativo requiere **Mandrel 25**; bytecode Java 21); `mvnw package -Dnative -DskipTests`; runtime `ubi9-quarkus-micro-image`, `USER 1001`, `EXPOSE 9000`.
-  **Verificación extra:** `Build native (verify, no push)` + **smoke test** `docker run` + **`curl /q/health/live :9000`** (`quarkus-smallrye-health`, `quarkus.management.enabled`, `http.host-enabled=false`, `WORKER_MANAGEMENT_PORT`), **RabbitMQ efímero** para que la liveness de messaging esté `UP`, reintentos + `trap` cleanup; sólo entonces `Build native and push`. Si build/smoke falla, **no se publica**. 
-- **Maven en Docker:** `mvnw`/`.mvn` (wrapper, LF, `+x`), `maven:3.9-eclipse-temurin-21`, `eclipse-temurin:21-jre-jammy`, **Java 21**; `dependency:go-offline`; `-B -ntp`, **sin `-q`**. 
-- **Permisos mínimos:** `contents: read`, `packages: write`, **`actions: write`** (workflow + job; job reemplaza). GHCR `secrets.GITHUB_TOKEN`. **No** `contents: write`. 
-- **Caché BuildKit:** `cache-from: type=gha`, `cache-to: type=gha,mode=max`; `actions: write` permite escribir GitHub Actions cache. `docker/setup-buildx-action@v3`. 
+- **Worker nativo:** builder `ubi9-quarkus-mandrel-builder-image:jdk-25` (Quarkus 3.40.1 nativo requiere **Mandrel 25**; bytecode Java 21); `mvnw package -Dnative -DskipTests`; runtime `ubi9-quarkus-micro-image`, `USER 1001`, `EXPOSE 9000`. **Verificación:** `Build native (verify, no push)`; si falla, **no se publica**. (Smoke test `/q/health/live` retirado por petición.)
+- **Maven en Docker:** `mvnw`/`.mvn` (wrapper, LF, `+x`), `maven:3.9-eclipse-temurin-21`, `eclipse-temurin:21-jre-jammy`, **Java 21**; `dependency:go-offline`; `-B -ntp`, **sin `-q`**.
+- **Permisos mínimos:** `contents: read`, `packages: write`, **`actions: write`**. GHCR `secrets.GITHUB_TOKEN`. **No** `contents: write`.
+- **Caché BuildKit:** `cache-from: type=gha`, `cache-to: type=gha,mode=max`. `docker/setup-buildx-action@v3`.
 
 ```bash
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u <user> --password-stdin
