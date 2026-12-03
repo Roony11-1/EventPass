@@ -1,5 +1,0 @@
- .../src/main/resources/application-sqs.yml                            | 2 [32m+[m[31m-[m
- .../src/main/resources/application-sqs.yml                            | 4 [32m++[m[31m--[m
- .../infrastructure/messaging/sqs/SqsOrdenEventPublisher.java          | 2 [32m+[m[31m-[m
- .../infrastructure/messaging/sqs/SqsTicketsEmitidosListener.java      | 4 [32m++[m[31m--[m
- 4 files changed, 6 insertions(+), 6 deletions(-)
