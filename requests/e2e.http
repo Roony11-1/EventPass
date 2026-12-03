@@ -74,7 +74,7 @@ GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 GET {{baseUrl}}/api/v1/tickets/{{ticketId1}}
 
 ### 9. por codigo UUID
-GET {{baseUrl}}/api/v1/tickets/{{codigo1}}
+GET {{baseUrl}}/api/v1/tickets/por-codigo/{{codigo1}}
 
 ### --- validar (EMITIDO -> VALIDADO; 409 TIC-409; 404 TIC-404) ---
 ### 10. validar 1
@@ -90,7 +90,7 @@ POST {{baseUrl}}/api/v1/tickets/{{codigo3}}/validar
 POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
 
 ### 14. ver ticket tras validar
-GET {{baseUrl}}/api/v1/tickets/{{codigo1}}
+GET {{baseUrl}}/api/v1/tickets/por-codigo/{{codigo1}}
 
 ### 15. orden EMITIDA @ordenTicketIds
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
