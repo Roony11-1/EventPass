@@ -8,5 +8,5 @@ mp:
     incoming:
       tickets-emitidos-in:
         connector: smallrye-sqs
-        queue: q.tickets.tickets-emitidos
+        queue: q-tickets-tickets-emitidos
         failure-strategy: delete
