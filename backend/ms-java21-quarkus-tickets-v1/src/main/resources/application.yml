@@ -14,3 +14,23 @@ quarkus:
     roony-error-quarkus:
       group-id: io.github.roony11-1
       artifact-id: roony-error-quarkus
+
+rabbitmq-host: ${RABBITMQ_HOST:localhost}
+rabbitmq-port: ${RABBITMQ_PORT:5672}
+rabbitmq-username: ${RABBITMQ_USERNAME:guest}
+rabbitmq-password: ${RABBITMQ_PASSWORD:guest}
+
+mp:
+  messaging:
+    incoming:
+      tickets-emitidos-in:
+        connector: smallrye-rabbitmq
+        exchange:
+          name: eventpass
+          type: topic
+          durable: true
+        queue:
+          name: q.tickets.tickets-emitidos
+          durable: true
+        routing-keys: tickets.emitidos
+        auto-acknowledgement: false

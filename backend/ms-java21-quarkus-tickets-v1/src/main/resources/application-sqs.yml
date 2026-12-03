@@ -1,0 +1,12 @@
+quarkus:
+  sqs:
+    aws:
+      region: ${AWS_REGION:us-east-1}
+
+mp:
+  messaging:
+    incoming:
+      tickets-emitidos-in:
+        connector: smallrye-sqs
+        queue: q.tickets.tickets-emitidos
+        failure-strategy: delete
