@@ -13,13 +13,15 @@ WORKDIR /project
 # Cache de dependencias Maven.
 COPY --chown=quarkus:quarkus .mvn/ .mvn/
 COPY --chown=quarkus:quarkus mvnw pom.xml ./
-RUN chmod +x mvnw \
-    && ./mvnw -B -ntp -q dependency:go-offline
+# `mvnw` en LF + ejecutable (el wrapper puede llegar con CRLF/sin +x desde checkouts en Windows).
+RUN sed -i 's/\r$//' mvnw \
+    && chmod +x mvnw \
+    && ./mvnw -B -ntp dependency:go-offline
 
 COPY --chown=quarkus:quarkus src ./src
 
-# Compila el ejecutable nativo (sin JVM).
-RUN ./mvnw -B -ntp -q package -Dnative -DskipTests
+# Compila el ejecutable nativo (sin JVM). SIN `-q`: conservar errores/stack traces de Maven.
+RUN ./mvnw -B -ntp package -Dnative -DskipTests
 
 # ---------------------------------------------------------------------------
 # Imagen final mínima, solo con el binario nativo y el management en :9000.

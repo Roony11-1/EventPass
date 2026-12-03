@@ -1,9 +1,8 @@
 # Build & Push backend images to GHCR.
 #
-# Trigger: PR FUSIONADO a main.
-#  - NO se ejecuta al ABRIR/actualizar el PR (no `opened`, `synchronize`, `reopened`).
-#  - Corre al CERRAR el PR (`closed`) SOLO si `merged == true` (fusionado).
-#  - `main` sigue "bloqueado a solo PR": no se publica en PR, solo al fusionar.
+# Trigger: push a `main` (normalmente tras fusionar un PR; `main` sigue protegida solo-PR).
+#  - NO se ejecuta al abrir/actualizar/cerrar PR sin fusionar; corre al actualizar `main`.
+#  - No se publica en PR; `main` protegida exige PR y el workflow no hace push a git.
 #
 # Verificacion + no publicar si falla:
 #  - Cada servicio corre en su propia carpeta, con `fail-fast: false`.
@@ -13,13 +12,17 @@
 name: Build & Push Backend to GHCR
 
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [main]
 
+# Permisos minimos:
+#  - contents: read        -> checkout
+#  - packages: write       -> login/push GHCR
+#  - actions: write        -> escritura de cache BuildKit `type=gha` (evita "cache write denied: token has no writable scopes")
 permissions:
   contents: read
   packages: write
+  actions: write
 
 env:
   REGISTRY: ghcr.io
@@ -27,11 +30,11 @@ env:
 jobs:
   publish-jvm:
     name: ${{ matrix.image }}
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -104,11 +107,11 @@ jobs:
 
   publish-worker-native:
     name: eventpass-tickets-worker (native)
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      actions: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,12 +133,46 @@ jobs:
       - name: Smoke test native image
         run: |
           set -eux
+          NET=smoke-net
           NAME=tickets-worker-native-smoke
-          docker run -d --name "$NAME" -p 9000:9000 local/verify/eventpass-tickets-worker:native
-          trap 'docker rm -f "$NAME" || true' EXIT
-          sleep 10
-          if ! curl -fsS http://localhost:9000/q/health/live; then
-            echo "smoke test FAILED; logs:" >&2
+          BROKER=rabbitmq-smoke
+          PORT=9000
+          URL="http://localhost:${PORT}/q/health/live"
+
+          # RabbitMQ efimero: el worker (SmallRye Reactive Messaging) reporta liveness
+          # DOWN si no puede conectar al broker; sin broker /q/health/live seria 503.
+          docker network create "$NET"
+          trap 'docker rm -f "$NAME" "$BROKER" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+
+          docker run -d --name "$BROKER" --network "$NET" rabbitmq:3
+          docker run -d --name "$NAME" --network "$NET" \
+            -e RABBITMQ_HOST="$BROKER" \
+            -p "${PORT}:9000" \
+            local/verify/eventpass-tickets-worker:native
+
+          ok=0
+          for i in $(seq 1 45); do
+            # Si algun contenedor crasheo, no tiene sentido seguir esperando.
+            if ! docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null | grep -qx true; then
+              echo "smoke test FAILED: worker container is not running; logs:" >&2
+              docker logs "$NAME" >&2 || true
+              exit 1
+            fi
+            if ! docker inspect -f '{{.State.Running}}' "$BROKER" 2>/dev/null | grep -qx true; then
+              echo "smoke test FAILED: rabbitmq container is not running; logs:" >&2
+              docker logs "$BROKER" >&2 || true
+              exit 1
+            fi
+            # Valida que el worker arranco Y responde 200 UP en /q/health/live.
+            if curl -fsS "$URL"; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$ok" != "1" ]; then
+            echo "smoke test FAILED: $URL did not return success; logs:" >&2
             docker logs "$NAME" >&2 || true
             exit 1
           fi
