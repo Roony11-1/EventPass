@@ -8,9 +8,9 @@ mp:
     incoming:
       ordenes-creadas:
         connector: smallrye-sqs
-        queue: q.tickets.ordenes-creadas
+        queue: q-tickets-ordenes-creadas
         failure-strategy: delete
     outgoing:
       tickets-emitidos:
         connector: smallrye-sqs
-        queue: q.tickets.tickets-emitidos
+        queue: q-tickets-tickets-emitidos

@@ -24,7 +24,7 @@ public class SqsOrdenEventPublisher implements IOrdenEventPublisher
         try 
         {
             String payload = jsonMapper.writeValueAsString(event);
-            sqsTemplate.send(to -> to.queue("q.tickets.ordenes-creadas").payload(payload));
+            sqsTemplate.send(to -> to.queue("q-tickets-ordenes-creadas").payload(payload));
         } 
         catch (Exception e) 
         {

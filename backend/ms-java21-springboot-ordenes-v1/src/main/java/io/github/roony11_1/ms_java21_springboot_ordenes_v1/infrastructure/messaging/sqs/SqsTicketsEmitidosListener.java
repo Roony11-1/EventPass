@@ -21,7 +21,7 @@ public class SqsTicketsEmitidosListener implements ITicketsEmitidosListener
     private final JsonMapper jsonMapper;
     private final TicketsEmitidosHandler handler;
 
-    @SqsListener("q.tickets.tickets-emitidos")
+    @SqsListener("q-tickets-tickets-emitidos")
     @Override 
     public void consumir(byte[] payload)
     {
@@ -33,7 +33,7 @@ public class SqsTicketsEmitidosListener implements ITicketsEmitidosListener
         } 
         catch (JacksonException e) 
         {
-            log.error("JSON inválido en q.tickets.tickets-emitidos", e);
+            log.error("JSON inválido en q-tickets-tickets-emitidos", e);
             return;   // no relanzar: SQS borra el mensaje con ON_SUCCESS
         }
         
