@@ -26,14 +26,21 @@ public class TicketsEmitidosConsumer
     private final TicketService ticketService;
     private final ObjectMapper objectMapper;
 
+    // RabbitMQ entrega el cuerpo como byte[]; SQS lo entrega como String.
+    // Se acepta Message<?> y se convierte segun el tipo real.
     @Incoming("tickets-emitidos-in")
-    public CompletionStage<Void> consumir(Message<byte[]> mensaje)
+    public CompletionStage<Void> consumir(Message<?> mensaje)
     {
         final TicketsEmitidosEvent evento;
 
         try
         {
-            evento = objectMapper.readValue(mensaje.getPayload(), TicketsEmitidosEvent.class);
+            Object payload = mensaje.getPayload();
+
+            if (payload instanceof byte[] bytes)
+                evento = objectMapper.readValue(bytes, TicketsEmitidosEvent.class);
+            else
+                evento = objectMapper.readValue(String.valueOf(payload), TicketsEmitidosEvent.class);
 
             if (evento == null)
                 throw new IllegalArgumentException("Evento vacío");
