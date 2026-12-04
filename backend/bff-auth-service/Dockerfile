@@ -7,7 +7,9 @@ RUN mvn package -DskipTests -B
 
 FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+RUN groupadd --system app && useradd --system --gid app --no-create-home app
+COPY --from=build --chown=app:app /app/target/*.jar app.jar
+USER app
 EXPOSE 8080
 ENV SERVER_PORT=8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
