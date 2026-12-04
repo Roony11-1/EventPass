@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:8080
+@baseUrl = http://3.85.242.172:8080
 @password = 123456
 
 # --- corre EN ORDEN 1..@name ticketsPorOrden antes de usar tickets ---
