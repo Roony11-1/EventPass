@@ -1,0 +1,178 @@
+# Stack de EventPass para Docker Swarm.
+# Despliegue: docker stack deploy -c docker-stack.yml eventpass
+# Las imagenes vienen de GHCR (las publica el workflow docker-publish.yml).
+# En Swarm no existen build, container_name ni depends_on: el DNS interno es el
+# nombre del servicio y restart_policy reintenta hasta que sus dependencias suban.
+
+services:
+  ordenes-mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_DATABASE: eventpass_ordenes
+    volumes:
+      - mongodb_data:/data/db
+    networks: [eventpass]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks: [eventpass]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  postgres-auth:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: eventpass_auth
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_auth_data:/var/lib/postgresql/data
+    networks: [eventpass]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  postgres-eventos:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: eventpass_eventos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_eventos_data:/var/lib/postgresql/data
+    networks: [eventpass]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+
+  bff-auth-service:
+    image: ghcr.io/roony11-1/eventpass-bff-auth-service:latest
+    environment:
+      DB_HOST: postgres-auth
+      DB_PORT: 5432
+      DB_NAME: eventpass_auth
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: eventpass-super-secret-key-para-el-ramo-jvy0101-cambiar-en-produccion
+      JWT_EXPIRATION_MS: 3600000
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+  eventos-service:
+    image: ghcr.io/roony11-1/eventpass-eventos-service:latest
+    environment:
+      DB_HOST: postgres-eventos
+      DB_PORT: 5432
+      DB_NAME: eventpass_eventos
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+  ordenes-service:
+    image: ghcr.io/roony11-1/eventpass-ordenes-service:latest
+    environment:
+      SPRING_MONGODB_URI: mongodb://ordenes-mongo:27017/eventpass_ordenes
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      EVENTOS_SERVICE_URL: http://eventos-service:8080
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+  tickets-service:
+    image: ghcr.io/roony11-1/eventpass-tickets-service:latest
+    environment:
+      MONGODB_URI: mongodb://ordenes-mongo:27017/eventpass_tickets
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+  tickets-worker:
+    image: ghcr.io/roony11-1/eventpass-tickets-worker:latest
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+      WORKER_MANAGEMENT_PORT: 9000
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+
+  gateway-service:
+    image: ghcr.io/roony11-1/eventpass-gateway-service:latest
+    environment:
+      ORDENES_SERVICE_URL: http://ordenes-service:8080
+      AUTH_SERVICE_URL: http://bff-auth-service:8080
+      EVENTOS_SERVICE_URL: http://eventos-service:8080
+      TICKETS_SERVICE_URL: http://tickets-service:8080
+    ports:
+      - "8080:8080"
+    networks: [eventpass]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        parallelism: 1
+        delay: 10s
+
+networks:
+  eventpass:
+    driver: overlay
+
+volumes:
+  mongodb_data:
+  rabbitmq_data:
+  postgres_auth_data:
+  postgres_eventos_data:
