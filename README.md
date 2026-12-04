@@ -156,19 +156,32 @@ flowchart TB
   subgraph a_aws["NUBE · AWS"]
     direction TB
     a_apigw["API Gateway"]
-    a_apigw --> a_vlink["VPC Link"] --> a_alb["ALB"]
+    a_igw["Internet Gateway"]
     subgraph a_vpc["VPC"]
       direction TB
-      subgraph a_ecs["ECS Fargate cluster"]
+      subgraph a_pub["subred pública"]
         direction TB
-        a_fargate["gateway · ordenes-service · tickets-service · bff-auth-service · eventos-service"]
+        a_alb["ALB"]
+        a_nat["NAT Gateway"]
+      end
+      subgraph a_priv["subred privada"]
+        direction TB
+        subgraph a_ecs["ECS Fargate cluster"]
+          direction TB
+          a_fargate["gateway · ordenes-service · tickets-service · bff-auth-service · eventos-service"]
+        end
+        a_doc[("DocumentDB")]
+        a_rds[("RDS PostgreSQL")]
+        a_ep["VPC endpoint · SQS"]
       end
       a_alb --> a_fargate
-      a_fargate --- a_doc[("DocumentDB")]
-      a_fargate --- a_rds[("RDS PostgreSQL")]
-      a_ep["VPC endpoint · SQS"]
+      a_fargate --- a_doc
+      a_fargate --- a_rds
       a_fargate <==>|"colas · via VPC endpoint"| a_ep
+      a_pub -.-> a_igw
+      a_priv -.->|"salida"| a_nat
     end
+    a_apigw --> a_vlink["VPC Link"] --> a_alb
     a_sqs_in[("SQS · orden.creada")]
     a_sqs_out[("SQS · tickets.emitidos")]
     a_ep --> a_sqs_in
@@ -180,7 +193,7 @@ flowchart TB
 ```
 
 - **Local:** `docker compose up --build`, gateway, **RabbitMQ**, **Mongo local**, **Postgres local**; sin AWS.
-- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; IAM; imágenes `eventpass-*`.
+- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; imágenes `eventpass-*`. **VPC con `subred pública`** (ALB + NAT Gateway + acceso vía Internet Gateway) y **`subred privada`** (ECS Fargate, DocumentDB, RDS, VPC endpoints; sin acceso público directo; salida por NAT).
 - **Amazon SQS es servicio regional gestionado: va FUERA de la VPC.** **El clúster ECS se comunica con las colas a través de VPC endpoints** (SQS). **Sin RabbitMQ en nube.** `profile sqs` + `application-sqs.yml`.
 - **`tickets-worker` ES AWS Lambda** (no ECS, **fuera del clúster Fargate**, regional): **enchufado a SQS**; **consume** `orden.creada` (`SQS · orden.creada` / `q.tickets.ordenes-creadas`) y **emite** `tickets.emitidos` (`SQS · tickets.emitidos` / `q.tickets.tickets-emitidos`). `profile sqs` + `application-sqs.yml`, IAM mínimo. En local sigue siendo contenedor RabbitMQ; la CI construye su imagen **Quarkus nativa** `eventpass-tickets-worker` (`Dockerfile.native`), no altera su contrato funcional.
 - **No implementado:** **Amazon Cognito** (fuera de alcance); **`bff-auth-service` sin cambios**. **No `terraform apply` aquí.**
