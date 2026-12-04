@@ -1,5 +1,7 @@
 package io.github.roony11_1.ms_java21_springboot_ordenes_v1.infrastructure.messaging.sqs;
 
+import java.nio.charset.StandardCharsets;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -21,8 +23,15 @@ public class SqsTicketsEmitidosListener implements ITicketsEmitidosListener
     private final JsonMapper jsonMapper;
     private final TicketsEmitidosHandler handler;
 
+    // Spring Cloud AWS entrega el cuerpo del mensaje como String; byte[] no se puede
+    // deserializar desde un objeto JSON.
     @SqsListener("q-tickets-tickets-emitidos")
-    @Override 
+    public void recibir(String payload)
+    {
+        consumir(payload.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
     public void consumir(byte[] payload)
     {
         final TicketsEmitidosEvent evento;
