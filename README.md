@@ -15,10 +15,14 @@ hablan entre sí por la red interna de Docker.
 | `bff-auth-service` | **Spring Boot** BFF; registro/login, **JWT propio** (`JWT_SECRET`), `/api/auth` | **Spring Boot 4.1.1** · JWT 0.12.6 | 21 | local · AWS | **PostgreSQL** `eventpass_auth` (local) · **RDS PostgreSQL** (AWS) |
 | `eventos-service` | **Spring Boot** + JPA; eventos, aforo, tipos de entrada, reserva | **Spring Boot 4.1.1** | 21 | local · AWS | **PostgreSQL** `eventpass_eventos` (local) · **RDS PostgreSQL** (AWS) |
 | `ms-java21-quarkus-tickets-v1` | **Quarkus JVM** reactivo (`Uni`, Reactive Panache, Reactive Messaging); emite/persiste/valida tickets | Quarkus 3.40.1 | 21 | local · AWS | **MongoDB** `eventpass_tickets` (local) · **DocumentDB** (AWS) |
-| `ms-java21-quarkus-tickets-worker-v1` | **Quarkus NATIVO**; consumer `orden.creada` → publica `tickets.emitidos`; sin BD; health `:9000/q/health/live` | Quarkus 3.40.1 | **nativo** (binario; bytecode 21; builder **Mandrel 25**) | local · AWS | sin BD; **RabbitMQ local** · **SQS AWS** |
+| `ms-java21-quarkus-tickets-worker-v1` | **Quarkus NATIVO**; consumer `orden.creada` → publica `tickets.emitidos`; sin BD; en local/ECS health `:9000/q/health/live`, en AWS **Lambda nativa** (`provided.al2023`) | Quarkus 3.40.1 | **nativo** (binario; bytecode 21; builder **Mandrel 25**) | local · AWS | sin BD; **RabbitMQ local** · **SQS AWS** |
 
 Mensajería: **RabbitMQ** `eventpass` en local; **Amazon SQS** en AWS
-(`profile sqs` + `application-sqs.yml`). `tickets-worker` **sólo** se construye nativo en CI; en local (compose) usa su `Dockerfile` JVM.
+(`profile sqs` + `application-sqs.yml` para ECS; **`profile lambda`** para la
+Lambda nativa del worker). El worker se empaqueta como **AWS Lambda nativa**
+(`provided.al2023`, `quarkus-amazon-lambda`, handler `TicketsWorkerLambda`) con
+`mvnw -Dnative -Dquarkus.profile=lambda`; en local (compose) usa su `Dockerfile`
+JVM.
 
 ## Flujo principal
 
@@ -183,19 +187,22 @@ flowchart TB
     end
     a_apigw --> a_vlink["VPC Link"] --> a_alb
     a_sqs_in[("SQS · orden.creada")]
-    a_sqs_out[("SQS · tickets.emitidos")]
+    a_sqs_tk[("SQS · tickets.emitidos · tickets")]
+    a_sqs_ord[("SQS · tickets.emitidos · ordenes")]
     a_ep --> a_sqs_in
-    a_sqs_out --> a_ep
-    a_sqs_in <==>|"consume"| a_lambda["AWS Lambda · tickets-worker"]
-    a_lambda <==>|"emite tickets.emitidos"| a_sqs_out
+    a_sqs_tk --> a_ep
+    a_sqs_ord --> a_ep
+    a_sqs_in <==>|"consume"| a_lambda["AWS Lambda · tickets-worker (Quarkus nativo)"]
+    a_lambda <==>|"emite"| a_sqs_tk
+    a_lambda <==>|"emite"| a_sqs_ord
   end
   a_client(["Cliente"]) --> a_apigw
 ```
 
 - **Local:** `docker compose up --build`, gateway, **RabbitMQ**, **Mongo local**, **Postgres local**; sin AWS.
-- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; imágenes `eventpass-*`. **VPC con `subred pública`** (ALB + NAT Gateway + acceso vía Internet Gateway) y **`subred privada`** (ECS Fargate, DocumentDB, RDS, VPC endpoints; sin acceso público directo; salida por NAT).
+- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; imágenes `eventpass-*`. **VPC con `subred pública`** (NAT Gateway + acceso vía Internet Gateway; el **ALB es `internal`**, sólo alcanzable desde el VPC Link) y **`subred privada`** (ECS Fargate, DocumentDB, RDS, VPC endpoints; sin acceso público directo; salida por NAT).
 - **Amazon SQS es servicio regional gestionado: va FUERA de la VPC.** **El clúster ECS se comunica con las colas a través de VPC endpoints** (SQS). **Sin RabbitMQ en nube.** `profile sqs` + `application-sqs.yml`.
-- **`tickets-worker` ES AWS Lambda** (no ECS, **fuera del clúster Fargate**, regional): **enchufado a SQS**; **consume** `orden.creada` (`SQS · orden.creada` / `q.tickets.ordenes-creadas`) y **emite** `tickets.emitidos` (`SQS · tickets.emitidos` / `q.tickets.tickets-emitidos`). `profile sqs` + `application-sqs.yml`, IAM mínimo. En local sigue siendo contenedor RabbitMQ; la CI construye su imagen **Quarkus nativa** `eventpass-tickets-worker` (`Dockerfile.native`), no altera su contrato funcional.
+- **`tickets-worker` ES AWS Lambda NATIVA (Quarkus, runtime `provided.al2023`)** (no ECS, **fuera del clúster Fargate**, regional): **enchufado a SQS**; **consume** `orden.creada` (`SQS · orden.creada` / `q-tickets-ordenes-creadas`) y **emite** `tickets.emitidos` en **dos colas** (SQS no hace fanout): `q-tickets-tickets-emitidos` (tickets-service) y `q-ordenes-tickets-emitidos` (ordenes-service). En Lambda el polling lo hace el **event source mapping**, no el consumidor reactivo (`@Incoming`): el handler `TicketsWorkerLambda` (`profile lambda`) parsea el evento SQS y publica con `SqsClient`. `quarkus-amazon-lambda` + `quarkus-amazon-sqs`, IAM mínimo. En local sigue siendo contenedor RabbitMQ con fanout a `q.tickets.tickets-emitidos` y `q.ordenes.tickets-emitidos`; la CI sigue construyendo su imagen **Quarkus nativa** `eventpass-tickets-worker` (`Dockerfile.native`) para el modo ECS.
 - **No implementado:** **Amazon Cognito** (fuera de alcance); **`bff-auth-service` sin cambios**. **No `terraform apply` aquí.**
 
 ## CI/CD · GitHub Actions + GHCR

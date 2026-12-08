@@ -1,0 +1,87 @@
+# Eventos-service en AWS. Ejecuta las requests EN ORDEN.
+# Primero: terraform -chdir=infra/terraform output -raw api_gateway_url
+# Pon esa URL en @baseUrl. Usa VS Code REST Client / Postman.
+
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@eventoId = 1
+
+### Smoke - listar eventos (200; [] o lista)
+GET {{baseUrl}}/api/eventos
+
+### Crear evento con tipo de entrada (201)
+# @name crearEvento
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Festival Cloud",
+  "descripcion": "Test scratch eventos-service",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena",
+  "aforoTotal": 10,
+  "tiposEntrada": [
+    { "nombre": "General", "precio": 15000 },
+    { "nombre": "VIP", "precio": 35000 }
+  ]
+}
+
+### Usar el id devuelto
+@eventoId = {{crearEvento.response.body.id}}
+
+### Buscar por id (200)
+GET {{baseUrl}}/api/eventos/{{eventoId}}
+
+### Listar (200; incluye evento nuevo)
+GET {{baseUrl}}/api/eventos
+
+### Reservar cupo (200 reservado=true)
+POST {{baseUrl}}/api/eventos/{{eventoId}}/reservar
+Content-Type: application/json
+
+{
+  "cantidad": 3
+}
+
+### Reservar cupo que excede aforo (200 reservado=false)
+POST {{baseUrl}}/api/eventos/{{eventoId}}/reservar
+Content-Type: application/json
+
+{
+  "cantidad": 100
+}
+
+### Actualizar evento (200)
+PUT {{baseUrl}}/api/eventos/{{eventoId}}
+Content-Type: application/json
+
+{
+  "nombre": "Festival Cloud editado",
+  "descripcion": "Test scratch eventos-service",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena",
+  "aforoTotal": 10,
+  "tiposEntrada": [
+    { "nombre": "General", "precio": 15000 },
+    { "nombre": "VIP", "precio": 35000 }
+  ]
+}
+
+### Eliminar evento (204)
+DELETE {{baseUrl}}/api/eventos/{{eventoId}}
+
+### Buscar evento eliminado (404)
+GET {{baseUrl}}/api/eventos/{{eventoId}}
+
+### Inexistente (404)
+GET {{baseUrl}}/api/eventos/999999
+
+### Crear evento invalido - fecha pasada (400)
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Evento invalido",
+  "fecha": "2020-01-01T10:00:00",
+  "lugar": "Test",
+  "aforoTotal": 10
+}

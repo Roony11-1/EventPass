@@ -41,6 +41,9 @@ CLAUDE.md
 .claude/
 .opencode/
 
+### Documentacion local / borradores (no versionar) ###
+local-docs/
+
 .terraform/
 *.tfstate
 *.tfstate.*

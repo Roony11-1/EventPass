@@ -1,3 +1,22 @@
-aws_region = "us-east-1"
-project = "eventpass"
+aws_region  = "us-east-1"
+project     = "eventpass"
 environment = "dev"
+
+# eventos-service
+eventos_image_uri = "ghcr.io/owner/eventpass-eventos-service:latest"
+eventos_db_name   = "eventpass_eventos"
+eventos_db_user   = "eventos"
+desired_count     = 1
+
+# Network
+vpc_cidr = "10.42.0.0/16"
+
+# RDS PostgreSQL
+db_instance_class       = "db.t3.micro"
+db_allocated_storage    = 20
+db_engine_version       = "16"
+db_backup_retention_period = 7
+db_multi_az             = false
+
+# La contraseña PostgreSQL no se pasa por Terraform vars ni por ECS environment.
+# RDS usa manage_master_user_password=true -> AWS Secrets Manager.
