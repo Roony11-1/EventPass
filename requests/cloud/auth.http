@@ -1,0 +1,82 @@
+# Autenticacion (bff-auth-service) contra la nube. Ejecuta EN ORDEN.
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@password = 123456
+@nombre = Usuario Cloud
+@email = cloud@test.com
+@rol = COMPRADOR
+
+### 1. Registrar comprador (201; 409 si el email ya existe)
+# @name registro
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{
+  "nombre": "{{nombre}}",
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "rol": "{{rol}}"
+}
+
+### 2. Registrar staff (201; 409 ok)
+# @name registroStaff
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{
+  "nombre": "Staff Cloud",
+  "email": "staff-cloud@test.com",
+  "password": "{{password}}",
+  "rol": "STAFF"
+}
+
+### 3. Login correcto (200 con token JWT)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 3b. Reusar el token en otra llamada (la dejo aqui; por ahora el gateway no exige JWT,
+### pero sirve para inspeccionarlo). Pega el token de arriba o usa la variable:
+@token = {{login.response.body.token}}
+
+GET {{baseUrl}}/api/auth/usuarios/1
+Authorization: Bearer {{token}}
+
+### 4. Login con contrasena incorrecta (4xx)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "clave-mala"
+}
+
+### 5. Registrar con email duplicado (4xx, p.ej. 409)
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{
+  "nombre": "Otro",
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "rol": "COMPRADOR"
+}
+
+### 6. Buscar usuario por id (200; ajusta @usuarioId si hace falta)
+@usuarioId = 1
+GET {{baseUrl}}/api/auth/usuarios/{{usuarioId}}
+
+### 7. Roles invalidos (400)
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{
+  "nombre": "Rol Malo",
+  "email": "rol-malo@test.com",
+  "password": "123456",
+  "rol": "ADMIN"
+}

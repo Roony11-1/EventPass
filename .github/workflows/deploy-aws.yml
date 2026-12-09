@@ -1,9 +1,26 @@
-name: Deploy AWS
+name: Deploy AWS (DEPRECATED - NO SE EJECUTA)
 
-# Se ejecuta al hacer merge a main (o manualmente desde la pestaña Actions).
+# =============================================================================
+# DEPRECATED — se conserva SOLO como material de aprendizaje.
+#
+# Este workflow era el deploy LEGADO de Docker Swarm en EC2 (Lambda
+# `tickets-worker` + `docker stack deploy` en el manager de Swarm + SQS).
+# NO corresponde a la arquitectura cloud actual de EventPass, que es:
+#
+#   API Gateway -> ALB -> ECS Fargate   +   SQS + Lambda   +   MongoDB (EC2)
+#   + RDS PostgreSQL, todo provisionado con Terraform en `infra/terraform`.
+#
+# Hoy el deploy se hace A MANO desde local:
+#   pwsh -NoProfile -File .\infra\scripts\Deploy-Stack.ps1 -AutoApprove
+# Las imágenes las publica `.github/workflows/docker-publish.yml` en GHCR.
+#
+# Está DESACTIVADO:
+#   - sin disparador por `push` a `main`;
+#   - `workflow_dispatch` existe por si quieres leerlo, pero `if: ${{ false }}`
+#     en el primer job hace que NINGÚN job se ejecute (la cadena `needs`
+#     también se salta). No reactivar sin reescribir para Terraform/ECS.
+# =============================================================================
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +34,7 @@ env:
 jobs:
   provision:
     name: 1 - Provisionar colas SQS
+    if: ${{ false }}   # DEPRECATED: este workflow no se ejecuta (material de aprendizaje).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

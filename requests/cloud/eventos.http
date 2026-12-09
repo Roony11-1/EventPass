@@ -1,0 +1,93 @@
+# eventos-service contra la nube. Ejecuta EN ORDEN.
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+
+### Smoke - listar eventos (200; [] o lista)
+GET {{baseUrl}}/api/eventos
+
+### 1. Crear evento con tipos de entrada (201)
+# @name crearEvento
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Festival Cloud",
+  "descripcion": "Probando eventos-service en ECS Fargate",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena",
+  "aforoTotal": 10,
+  "tiposEntrada": [
+    { "nombre": "General", "precio": 15000 },
+    { "nombre": "VIP", "precio": 35000 }
+  ]
+}
+
+### Guardar id del evento creado
+@eventoId = {{crearEvento.response.body.id}}
+
+### 2. Buscar por id (200)
+GET {{baseUrl}}/api/eventos/{{eventoId}}
+
+### 3. Listar (incluye el evento nuevo)
+GET {{baseUrl}}/api/eventos
+
+### 4. Reservar cupo (200 reservado=true; libera con otra llamada si pruebas)
+POST {{baseUrl}}/api/eventos/{{eventoId}}/reservar
+Content-Type: application/json
+
+{
+  "cantidad": 3
+}
+
+### 5. Reservar cupo que excede aforo (200 reservado=false)
+POST {{baseUrl}}/api/eventos/{{eventoId}}/reservar
+Content-Type: application/json
+
+{
+  "cantidad": 100
+}
+
+### 6. Actualizar evento (200)
+PUT {{baseUrl}}/api/eventos/{{eventoId}}
+Content-Type: application/json
+
+{
+  "nombre": "Festival Cloud editado",
+  "descripcion": "Editado desde VS Code REST Client",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena",
+  "aforoTotal": 10,
+  "tiposEntrada": [
+    { "nombre": "General", "precio": 15000 },
+    { "nombre": "VIP", "precio": 35000 }
+  ]
+}
+
+### 7. Eliminar evento (204)
+DELETE {{baseUrl}}/api/eventos/{{eventoId}}
+
+### 8. Buscar evento eliminado (404)
+GET {{baseUrl}}/api/eventos/{{eventoId}}
+
+### 9. Inexistente (404)
+GET {{baseUrl}}/api/eventos/999999
+
+### 10. Crear evento invalido - fecha pasada (400)
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Evento invalido",
+  "fecha": "2020-01-01T10:00:00",
+  "lugar": "Test",
+  "aforoTotal": 10
+}
+
+### 11. Crear evento invalido - falta aforoTotal (400)
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Evento invalido",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Test"
+}

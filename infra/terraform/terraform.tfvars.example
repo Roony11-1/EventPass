@@ -2,11 +2,26 @@ aws_region  = "us-east-1"
 project     = "eventpass"
 environment = "dev"
 
+# imagenes de los servicios ECS
+eventos_image_uri   = "ghcr.io/owner/eventpass-eventos-service:latest"
+bff_auth_image_uri  = "ghcr.io/owner/eventpass-bff-auth-service:latest"
+ordenes_image_uri   = "ghcr.io/owner/eventpass-ordenes-service:latest"
+tickets_image_uri   = "ghcr.io/owner/eventpass-tickets-service:latest"
+desired_count       = 1
+
 # eventos-service
-eventos_image_uri = "ghcr.io/owner/eventpass-eventos-service:latest"
-eventos_db_name   = "eventpass_eventos"
-eventos_db_user   = "eventos"
-desired_count     = 1
+eventos_db_name = "eventpass_eventos"
+eventos_db_user = "eventos"
+
+# bff-auth-service
+auth_db_name = "eventpass_auth"
+auth_db_user = "auth"
+jwt_secret   = "cambiar-por-un-secreto-largo"
+jwt_expiration_ms = 3600000
+
+# MongoDB en EC2 (ordenes + tickets); password alfanumerico, no commitear
+docdb_master_user      = "eventpass"
+docdb_master_password  = "cambiar-por-un-password-aleatorio"
 
 # Network
 vpc_cidr = "10.42.0.0/16"
@@ -20,3 +35,4 @@ db_multi_az             = false
 
 # La contraseña PostgreSQL no se pasa por Terraform vars ni por ECS environment.
 # RDS usa manage_master_user_password=true -> AWS Secrets Manager.
+

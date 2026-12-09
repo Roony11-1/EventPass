@@ -101,3 +101,107 @@ output "tickets_worker_function_name" {
   value       = aws_lambda_function.tickets_worker.function_name
 }
 
+# ---------- ECS: resto de servicios ----------
+
+output "ecs_cluster_name" {
+  description = "Cluster ECS compartido por todos los servicios"
+  value       = aws_ecs_cluster.eventos.name
+}
+
+output "bff_auth_service_name" {
+  description = "Nombre del servicio ECS bff-auth-service"
+  value       = aws_ecs_service.bff_auth.name
+}
+
+output "ordenes_service_name" {
+  description = "Nombre del servicio ECS ordenes-service"
+  value       = aws_ecs_service.ordenes.name
+}
+
+output "tickets_service_name" {
+  description = "Nombre del servicio ECS tickets-service"
+  value       = aws_ecs_service.tickets.name
+}
+
+output "auth_api_url" {
+  description = "URL de bff-auth-service por API Gateway"
+  value       = "${trimsuffix(aws_apigatewayv2_stage.eventos.invoke_url, "/")}/api/auth"
+}
+
+output "ordenes_api_url" {
+  description = "URL de ordenes-service por API Gateway"
+  value       = "${trimsuffix(aws_apigatewayv2_stage.eventos.invoke_url, "/")}/api/v1/ordenes"
+}
+
+output "tickets_api_url" {
+  description = "URL de tickets-service por API Gateway"
+  value       = "${trimsuffix(aws_apigatewayv2_stage.eventos.invoke_url, "/")}/api/v1/tickets"
+}
+
+output "service_discovery_mode" {
+  description = "Descubrimiento interno: listeners del ALB interno (Cloud Map no disponible en Learner Lab)"
+  value       = "alb-listeners"
+}
+
+output "internal_service_urls" {
+  description = "URLs internas por servicio (a traves del ALB interno)"
+  value = {
+    auth    = "http://${aws_lb.eventos.dns_name}:${local.internal_auth_port}"
+    eventos = "http://${aws_lb.eventos.dns_name}:${local.internal_eventos_port}"
+    ordenes = "http://${aws_lb.eventos.dns_name}:${local.internal_ordenes_port}"
+    tickets = "http://${aws_lb.eventos.dns_name}:${local.internal_tickets_port}"
+  }
+}
+
+# ---------- RDS auth ----------
+
+output "auth_db_host" {
+  description = "Endpoint RDS PostgreSQL de bff-auth-service"
+  value       = aws_db_instance.auth.address
+}
+
+output "auth_db_name" {
+  description = "Base PostgreSQL de bff-auth-service"
+  value       = var.auth_db_name
+}
+
+output "auth_db_user" {
+  description = "Usuario PostgreSQL de bff-auth-service"
+  value       = var.auth_db_user
+}
+
+output "auth_db_password_secret_arn" {
+  description = "ARN del secret Secrets Manager con password RDS de auth"
+  value       = aws_db_instance.auth.master_user_secret[0].secret_arn
+  sensitive   = true
+}
+
+# ---------- MongoDB (EC2) ----------
+
+output "mongodb_instance_id" {
+  description = "ID de la instancia EC2 con MongoDB"
+  value       = aws_instance.mongodb.id
+}
+
+output "mongodb_private_ip" {
+  description = "IP privada de la instancia EC2 con MongoDB"
+  value       = aws_instance.mongodb.private_ip
+}
+
+output "mongodb_port" {
+  description = "Puerto de MongoDB"
+  value       = local.mongodb_port
+}
+
+output "mongodb_uris_secret_arn" {
+  description = "ARN del secret con las URIs de MongoDB"
+  value       = aws_secretsmanager_secret.mongodb_uris.arn
+  sensitive   = true
+}
+
+output "jwt_secret_arn" {
+  description = "ARN del secret con JWT_SECRET"
+  value       = aws_secretsmanager_secret.jwt.arn
+  sensitive   = true
+}
+

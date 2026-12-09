@@ -1,0 +1,94 @@
+# ------------------------------------------------------------
+# E2E COMPLETO contra la arquitectura cloud de EventPass.
+# Base: terraform -chdir=infra/terraform output -raw api_gateway_url
+# Ejecuta EN ORDEN. Es async (SQS + Lambda); espera unos segundos
+# antes de pasos de tickets si hace falta.
+# ------------------------------------------------------------
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@password = 123456
+@email = e2e-cloud@test.com
+
+@compradorId = 1
+@eventoId = {{crearEvento.response.body.$.id}}
+@tipoEntradaId = {{crearEvento.response.body.$.tiposEntrada[0].id}}
+@ordenId = {{crearOrden.response.body.$.id}}
+
+@codigo1 = {{ticketsPorOrden.response.body.$[0].codigo}}
+@codigo2 = {{ticketsPorOrden.response.body.$[1].codigo}}
+@codigo3 = {{ticketsPorOrden.response.body.$[2].codigo}}
+@ticketId1 = {{ticketsPorOrden.response.body.$[0].id}}
+
+### 1. Registrar comprador (201; 409 ok si ya existe)
+# @name registro
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "nombre": "Usuario Cloud E2E", "email": "{{email}}", "password": "{{password}}", "rol": "COMPRADOR" }
+
+### 2. Login (200 con token)
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 3. Crear evento (201) - fecha futura, aforo 10, 1 tipo de entrada
+# @name crearEvento
+POST {{baseUrl}}/api/eventos
+Content-Type: application/json
+
+{
+  "nombre": "Festival Cloud E2E",
+  "descripcion": "Camino completo contra ECS Fargate + MongoDB en EC2 + SQS",
+  "fecha": "2026-12-20T20:00:00",
+  "lugar": "Arena",
+  "aforoTotal": 10,
+  "tiposEntrada": [ { "nombre": "General", "precio": 15000 } ]
+}
+
+### 4. Crear orden con 3 tickets (202 PENDIENTE; luego EMITIDA)
+# @name crearOrden
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": {{eventoId}},
+  "compradorId": {{compradorId}},
+  "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 3 } ]
+}
+
+### 5. Tickets de la orden ([] al principio; reenvia tras unos segundos; @name obligatorio)
+# @name ticketsPorOrden
+GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
+
+### 6. Orden EMITIDA con ticketIds
+# @name ordenEmitida
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 7. Ticket por id
+GET {{baseUrl}}/api/v1/tickets/{{ticketId1}}
+
+### 8. Ticket por codigo
+GET {{baseUrl}}/api/v1/tickets/por-codigo/{{codigo1}}
+
+### 9. Validar ticket 1 (EMITIDO -> VALIDADO)
+POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
+
+### 10. Validar ticket 2
+POST {{baseUrl}}/api/v1/tickets/{{codigo2}}/validar
+
+### 11. Validar ticket 3
+POST {{baseUrl}}/api/v1/tickets/{{codigo3}}/validar
+
+### 12. Revalidar (409 TIC-409; posible doble ingreso)
+POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
+
+### 13. Orden + tickets finales
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
+
+### 14. Errores: 404s
+GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
+POST {{baseUrl}}/api/v1/tickets/codigo-falso/validar
+GET {{baseUrl}}/api/v1/ordenes/000000000000000000000000
+GET {{baseUrl}}/api/eventos/999999

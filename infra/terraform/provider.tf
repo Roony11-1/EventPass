@@ -6,7 +6,7 @@ provider "aws" {
       Project     = var.project
       Environment = var.environment
       ManagedBy   = "terraform"
-      Service     = "eventos-service"
+      Service     = "eventpass"
     }
   }
 }

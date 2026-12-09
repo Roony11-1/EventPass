@@ -23,6 +23,15 @@ on:
       - '**/*.md'
       - '**/*.drawio'
       - '**/*.html'
+  # Ejecución manual desde la pestaña Actions ("Run workflow").
+  # `force_all: true` (por defecto al correr a mano) republica TODAS las
+  # imágenes aunque `paths-filter` no detecte cambios.
+  workflow_dispatch:
+    inputs:
+      force_all:
+        description: 'Republicar TODAS las imágenes'
+        type: boolean
+        default: true
 
 # Permisos mínimos:
 #  - contents: read  -> checkout
@@ -58,6 +67,7 @@ jobs:
           fetch-depth: 0
       - name: Detect changed paths per service
         id: filter
+        if: github.event_name == 'push'
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -80,7 +90,7 @@ jobs:
   publish-gateway:
     name: eventpass-gateway-service
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.gateway == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.gateway == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:
@@ -119,7 +129,7 @@ jobs:
   publish-ordenes:
     name: eventpass-ordenes-service
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.ordenes == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.ordenes == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:
@@ -157,7 +167,7 @@ jobs:
   publish-bff:
     name: eventpass-bff-auth-service
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.bff == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.bff == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:
@@ -195,7 +205,7 @@ jobs:
   publish-eventos:
     name: eventpass-eventos-service
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.eventos == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.eventos == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:
@@ -233,7 +243,7 @@ jobs:
   publish-tickets:
     name: eventpass-tickets-service
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.tickets == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.tickets == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:
@@ -272,7 +282,7 @@ jobs:
   publish-worker-native:
     name: eventpass-tickets-worker (native)
     needs: changes
-    if: ${{ needs.changes.outputs.infra == 'true' || needs.changes.outputs.worker == 'true' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.force_all) || needs.changes.outputs.infra == 'true' || needs.changes.outputs.worker == 'true' }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write, actions: write }
     steps:

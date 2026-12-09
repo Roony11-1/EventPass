@@ -10,11 +10,11 @@ hablan entre sí por la red interna de Docker.
 
 | Servicio | Qué es / qué usa | Versión | JDK | Entorno | Base de datos |
 |---|---|---|---|---|---|
-| `gateway-service` | **Spring Cloud Gateway** (WebFlux); enruta `/api/**`, sin lógica de negocio | **Spring Boot 4.1.1** · **Spring Cloud** 2025.1.3 | 21 | local · AWS | sin BD |
-| `ms-java21-springboot-ordenes-v1` | **Spring Boot** + Feign + AMQP/SQS; órdenes, reserva de aforo, eventos `orden.creada`/`tickets.emitidos` | **Spring Boot 4.1.1** | 21 | local · AWS | **MongoDB** `eventpass_ordenes` (local) · **DocumentDB** (AWS) |
+| `gateway-service` | **Spring Cloud Gateway** (WebFlux); enruta `/api/**`, sin lógica de negocio. **Solo local:** en AWS lo reemplaza API Gateway | **Spring Boot 4.1.1** · **Spring Cloud** 2025.1.3 | 21 | solo local | sin BD |
+| `ms-java21-springboot-ordenes-v1` | **Spring Boot** + Feign + AMQP/SQS; órdenes, reserva de aforo, eventos `orden.creada`/`tickets.emitidos` | **Spring Boot 4.1.1** | 21 | local · AWS | **MongoDB** `eventpass_ordenes` (local) · **MongoDB en EC2** (AWS) |
 | `bff-auth-service` | **Spring Boot** BFF; registro/login, **JWT propio** (`JWT_SECRET`), `/api/auth` | **Spring Boot 4.1.1** · JWT 0.12.6 | 21 | local · AWS | **PostgreSQL** `eventpass_auth` (local) · **RDS PostgreSQL** (AWS) |
 | `eventos-service` | **Spring Boot** + JPA; eventos, aforo, tipos de entrada, reserva | **Spring Boot 4.1.1** | 21 | local · AWS | **PostgreSQL** `eventpass_eventos` (local) · **RDS PostgreSQL** (AWS) |
-| `ms-java21-quarkus-tickets-v1` | **Quarkus JVM** reactivo (`Uni`, Reactive Panache, Reactive Messaging); emite/persiste/valida tickets | Quarkus 3.40.1 | 21 | local · AWS | **MongoDB** `eventpass_tickets` (local) · **DocumentDB** (AWS) |
+| `ms-java21-quarkus-tickets-v1` | **Quarkus JVM** reactivo (`Uni`, Reactive Panache, Reactive Messaging); emite/persiste/valida tickets | Quarkus 3.40.1 | 21 | local · AWS | **MongoDB** `eventpass_tickets` (local) · **MongoDB en EC2** (AWS) |
 | `ms-java21-quarkus-tickets-worker-v1` | **Quarkus NATIVO**; consumer `orden.creada` → publica `tickets.emitidos`; sin BD; en local/ECS health `:9000/q/health/live`, en AWS **Lambda nativa** (`provided.al2023`) | Quarkus 3.40.1 | **nativo** (binario; bytecode 21; builder **Mandrel 25**) | local · AWS | sin BD; **RabbitMQ local** · **SQS AWS** |
 
 Mensajería: **RabbitMQ** `eventpass` en local; **Amazon SQS** en AWS
@@ -172,9 +172,9 @@ flowchart TB
         direction TB
         subgraph a_ecs["ECS Fargate cluster"]
           direction TB
-          a_fargate["gateway · ordenes-service · tickets-service · bff-auth-service · eventos-service"]
+          a_fargate["ordenes-service · tickets-service · bff-auth-service · eventos-service"]
         end
-        a_doc[("DocumentDB")]
+        a_doc[("MongoDB en EC2")]
         a_rds[("RDS PostgreSQL")]
         a_ep["VPC endpoint · SQS"]
       end
@@ -200,7 +200,8 @@ flowchart TB
 ```
 
 - **Local:** `docker compose up --build`, gateway, **RabbitMQ**, **Mongo local**, **Postgres local**; sin AWS.
-- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **DocumentDB**; **RDS**; VPC endpoints; imágenes `eventpass-*`. **VPC con `subred pública`** (NAT Gateway + acceso vía Internet Gateway; el **ALB es `internal`**, sólo alcanzable desde el VPC Link) y **`subred privada`** (ECS Fargate, DocumentDB, RDS, VPC endpoints; sin acceso público directo; salida por NAT).
+- **Nube = AWS sí o sí:** API Gateway→VPC Link→ALB→**ECS Fargate**; **MongoDB en EC2**; **RDS**; VPC endpoints; imágenes `eventpass-*`. **VPC con `subred pública`** (NAT Gateway + acceso vía Internet Gateway; el **ALB es `internal`**, sólo alcanzable desde el VPC Link) y **`subred privada`** (ECS Fargate, EC2 MongoDB, RDS, VPC endpoints; sin acceso público directo; salida por NAT).
+- **Enrutamiento cloud:** **no hay `gateway-service`**; API Gateway enruta cada `/api/*` directamente a su **listener interno del ALB**: `eventos` `:8082`, `auth` `:8081`, `ordenes` `:8083`, `tickets` `:8084`. (Cloud Map `eventpass.local` no está disponible en el Learner Lab.) Detalle en [`docs/ecs-arquitectura.md`](docs/ecs-arquitectura.md).
 - **Amazon SQS es servicio regional gestionado: va FUERA de la VPC.** **El clúster ECS se comunica con las colas a través de VPC endpoints** (SQS). **Sin RabbitMQ en nube.** `profile sqs` + `application-sqs.yml`.
 - **`tickets-worker` ES AWS Lambda NATIVA (Quarkus, runtime `provided.al2023`)** (no ECS, **fuera del clúster Fargate**, regional): **enchufado a SQS**; **consume** `orden.creada` (`SQS · orden.creada` / `q-tickets-ordenes-creadas`) y **emite** `tickets.emitidos` en **dos colas** (SQS no hace fanout): `q-tickets-tickets-emitidos` (tickets-service) y `q-ordenes-tickets-emitidos` (ordenes-service). En Lambda el polling lo hace el **event source mapping**, no el consumidor reactivo (`@Incoming`): el handler `TicketsWorkerLambda` (`profile lambda`) parsea el evento SQS y publica con `SqsClient`. `quarkus-amazon-lambda` + `quarkus-amazon-sqs`, IAM mínimo. En local sigue siendo contenedor RabbitMQ con fanout a `q.tickets.tickets-emitidos` y `q.ordenes.tickets-emitidos`; la CI sigue construyendo su imagen **Quarkus nativa** `eventpass-tickets-worker` (`Dockerfile.native`) para el modo ECS.
 - **No implementado:** **Amazon Cognito** (fuera de alcance); **`bff-auth-service` sin cambios**. **No `terraform apply` aquí.**
@@ -227,7 +228,7 @@ checkout -> setup-buildx
 
 | Job | Servicio | Dockerfile | Imagen |
 |---|---|---|---|
-| `publish-gateway` | gateway-service | `Dockerfile` | `eventpass-gateway-service` |
+| `publish-gateway` | gateway-service (**solo local**; AWS usa API Gateway) | `Dockerfile` | `eventpass-gateway-service` |
 | `publish-ordenes` | ordenes `ms-java21-springboot-ordenes-v1` | `Dockerfile` | `eventpass-ordenes-service` |
 | `publish-bff` | bff-auth-service | `Dockerfile` | `eventpass-bff-auth-service` |
 | `publish-eventos` | eventos-service | `Dockerfile` | `eventpass-eventos-service` |
@@ -247,21 +248,39 @@ docker pull ghcr.io/<owner>/eventpass-tickets-worker:latest
 docker pull ghcr.io/<owner>/eventpass-tickets-service:latest
 ```
 
-## CI/CD · Deploy a AWS con Terraform (pendiente — *por crear*)
+## Despliegue AWS con Terraform (ECS Fargate)
 
-Se **añadirá** un workflow nuevo `.github/workflows/deploy-aws.yml` (*por crear*; **no incluido**) que, sobre infraestructura Terraform, **despliegue a AWS**:
+La arquitectura cloud completa ya está definida en `infra/terraform` y se aplica
+de forma controlada con `infra/scripts/Deploy-Stack.ps1` (`init` → `fmt` →
+`validate` → `plan` → `apply`). Provisiona:
 
-```yaml
-on:
-  push:
-    branches: [main]            # ramas actuales se mantienen; main protegida
-  workflow_dispatch:            # disparo manual
+- VPC/subredes/IGW/NAT, VPC Link, API Gateway (rutas por servicio), ALB interno.
+- **ECS Fargate:** `eventos-service`, `bff-auth-service`, `ordenes-service`,
+  `tickets-service`. **Sin `gateway-service`:** API Gateway hace el ruteo.
+- **RDS PostgreSQL** para eventos y auth; **MongoDB 7 en EC2 (subred privada)**
+  para ordenes y tickets (DocumentDB no permitido en Learner Lab; Cloud Map
+  tampoco; se usan listeners internos del ALB).
+- **SQS** (fuera de la VPC) + **VPC endpoints** (SQS y S3).
+- **AWS Lambda `tickets-worker`** (Quarkus nativa, fuera de la VPC, enchufada a
+  SQS `orden.creada`→`tickets.emitidos`).
+- Secrets en **Secrets Manager** (password RDS auth, JWT, URIs de MongoDB).
+- **IAM:** se reutiliza `LabRole` (el laboratorio no permite crear roles).
+
+```powershell
+.\infra\scripts\Deploy-Stack.ps1 -PlanOnly
+.\infra\scripts\Deploy-Stack.ps1 -AutoApprove
 ```
-- **Terraform** (`hashicorp/aws`): `terraform init` + `terraform plan`, y `apply` controlado en un environment protegido (no en PR); state remoto (S3 + DynamoDB lock). 
-- Provisiona la arquitectura AWS del diagrama: VPC/subnets/IGW/NAT, VPC Link, API Gateway, ALB, **ECS Fargate** (sin el worker), **AWS Lambda `tickets-worker`** (fuera de la VPC, enchufado a SQS `orden.creada`→`tickets.emitidos`), RDS, DocumentDB, **SQS** (fuera de la VPC), VPC endpoints, **IAM** mínimo, secrets (SSM/Secrets Manager). 
-- Usa las imágenes `eventpass-*` ya publicadas en GHCR/ECR (CI build→push separado). 
-- **OIDC** `id-token: write` para rol AWS sin secretos de larga duración. 
-- **No Amazon Cognito.** `bff-auth-service` sin cambios. 
+
+El workflow `.github/workflows/docker-publish.yml` publica las imágenes
+`eventpass-*` en GHCR al actualizar `main` (o manualmente con **Run workflow**).
+**No hay workflow de deploy activo:** `terraform apply` se hace **a mano** desde
+local (`Deploy-Stack.ps1`). `.github/workflows/deploy-aws.yml` se conserva como
+material de aprendizaje marcado como **deprecated**, pero **no se ejecuta**
+(era el legado de Swarm/EC2; los jobs tienen `if: false`).
+
+- **No Amazon Cognito.** `bff-auth-service` mantiene su JWT propio.
+- **No se hace `terraform apply` desde la CI:** el state sigue siendo local en
+  `infra/terraform/terraform.tfstate` (Learner Lab).
 
 ## Ramas
 
