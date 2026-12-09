@@ -1,5 +1,5 @@
 # eventos-service contra la nube. Ejecuta EN ORDEN.
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 
 ### Smoke - listar eventos (200; [] o lista)
 GET {{baseUrl}}/api/eventos

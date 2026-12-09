@@ -1,6 +1,6 @@
 # tickets-service contra la nube. Requiere una orden EMITIDA (mensajeria async).
 # Flujo rapido: cloud-e2e.http o crear evento + orden y esperar unos segundos.
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 @ordenId = PEGAR_ID_DE_LA_ORDEN
 @ticketId = PEGAR_ID_DE_UN_TICKET
 @codigo = PEGAR_CODIGO_DE_UN_TICKET

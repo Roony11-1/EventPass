@@ -410,6 +410,8 @@ aws ec2 stop-instances --instance-ids (terraform -chdir=infra/terraform output -
 | `AccessDenied` en `servicediscovery`/`docdb` | permiso bloqueado por el lab | ya se evita: sin Cloud Map ni DocumentDB |
 | API Gateway devuelve `503` | target `unhealthy` | revisar logs ECS; esperar a Mongo |
 | `ordenes`/`tickets` reinician en loop | Mongo aún no acepta conexiones | esperar `cloud-init`, forzar deployment |
+| `ticketsPorOrden` viene `[]` + `SRMSG19302`/`SRMSG19400` | SQS no pudo resolver la cola por timeout de adquirir conexión (default `2S`) | `QUARKUS_SQS_ASYNC_CLIENT_CONNECTION_ACQUISITION_TIMEOUT=30S`, reaplicar `ecs-tickets`, revisar `SRMSG19304`, redrive DLQ |
+| Todos los pasos de tickets dan `400` | `{{ticketId1}}` / `{{codigo1}}` quedaron sin resolver porque el paso `ticketsPorOrden` vino `[]` | corregir SQS; no reenviar pasos hasta que `ticketsPorOrden` traiga 3 items; reejecutar cloud-e2e en orden |
 | health `500` + `UserNotFound` en Mongo | URI sin `authSource=admin` | agregar `?authSource=admin&retryWrites=false` |
 | `mongodb.service` en `failed` | log creado por root, servicio corre como `mongod` | `chown -R mongod:mongod /var/log/mongodb /data/db` |
 | `dnf` no encuentra `mongodb-org` | repo oficial devuelve `404` intermitente | instalar tarball de `fastdl.mongodb.org` |
