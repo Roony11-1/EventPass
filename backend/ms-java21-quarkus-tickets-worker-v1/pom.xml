@@ -55,6 +55,23 @@
             <artifactId>quarkus-messaging-amazon-sqs</artifactId>
         </dependency>
 
+        <!-- Cliente SQS (la Lambda nativa publica directo en las dos colas de salida) -->
+        <dependency>
+            <groupId>io.quarkiverse.amazonservices</groupId>
+            <artifactId>quarkus-amazon-sqs</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+
+        <!-- Runtime de AWS Lambda (handler Java; empaqueta target/function.zip) -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-amazon-lambda</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>netty-nio-client</artifactId>

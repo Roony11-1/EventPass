@@ -1,0 +1,21 @@
+# Smoke tests contra la arquitectura cloud de EventPass.
+# @baseUrl = URL publica de API Gateway (terraform -chdir=infra/terraform output -raw api_gateway_url)
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+
+### 0. Raiz - el gateway responde algo (200/302/404 dependen, no debe ser 502/503)
+GET {{baseUrl}}/
+
+### 1. eventos-service esta vivo (200; [] o lista)
+GET {{baseUrl}}/api/eventos
+
+### 2. bff-auth-service esta vivo (200; usuario o error de negocio, no 503)
+GET {{baseUrl}}/api/auth/usuarios/1
+
+### 3. ordenes-service esta vivo (404 ORD-404, no 503)
+GET {{baseUrl}}/api/v1/ordenes/000000000000000000000000
+
+### 4. tickets-service esta vivo (404 TIC-404, no 503)
+GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
+
+### 5. ticket por codigo inexistente (404 TIC-404)
+GET {{baseUrl}}/api/v1/tickets/por-codigo/codigo-falso

@@ -1,0 +1,37 @@
+# tickets-service contra la nube. Requiere una orden EMITIDA (mensajeria async).
+# Flujo rapido: cloud-e2e.http o crear evento + orden y esperar unos segundos.
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@ordenId = PEGAR_ID_DE_LA_ORDEN
+@ticketId = PEGAR_ID_DE_UN_TICKET
+@codigo = PEGAR_CODIGO_DE_UN_TICKET
+
+### 1. Tickets por orden (200 con lista; si sale [], espera unos segundos - SQS es async)
+# @name ticketsPorOrden
+GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
+
+### 2. Ticket por id (_id ObjectId)
+GET {{baseUrl}}/api/v1/tickets/{{ticketId}}
+
+### 3. Ticket por codigo (UUID)
+GET {{baseUrl}}/api/v1/tickets/por-codigo/{{codigo}}
+
+### 4. Validar ticket (rol STAFF en puerta); EMITIDO -> VALIDADO
+POST {{baseUrl}}/api/v1/tickets/{{codigo}}/validar
+
+### 5. Revalidar mismo codigo (409 TIC-409; posible doble ingreso)
+POST {{baseUrl}}/api/v1/tickets/{{codigo}}/validar
+
+### 6. Ver ticket tras validar
+GET {{baseUrl}}/api/v1/tickets/por-codigo/{{codigo}}
+
+### 7. Ver orden EMITIDA con ticketIds
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 8. Ticket inexistente (404 TIC-404); id debe ser ObjectId hex de 24 chars
+GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
+
+### 9. Codigo falso (404 TIC-404)
+POST {{baseUrl}}/api/v1/tickets/codigo-falso/validar
+
+### 10. por-orden con orden inexistente (200 [] o 404 ORD-404 segun el servicio; observa)
+GET {{baseUrl}}/api/v1/tickets/por-orden/000000000000000000000000

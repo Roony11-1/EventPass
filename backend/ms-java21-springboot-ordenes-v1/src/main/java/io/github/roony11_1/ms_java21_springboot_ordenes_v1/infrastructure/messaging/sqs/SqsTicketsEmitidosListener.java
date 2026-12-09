@@ -25,7 +25,9 @@ public class SqsTicketsEmitidosListener implements ITicketsEmitidosListener
 
     // Spring Cloud AWS entrega el cuerpo del mensaje como String; byte[] no se puede
     // deserializar desde un objeto JSON.
-    @SqsListener("q-tickets-tickets-emitidos")
+    // Cola propia de ordenes: el worker publica `tickets.emitidos` tambien en la
+    // cola de tickets-service. En SQS no hay fanout, por eso son dos colas.
+    @SqsListener("q-ordenes-tickets-emitidos")
     public void recibir(String payload)
     {
         consumir(payload.getBytes(StandardCharsets.UTF_8));
@@ -42,7 +44,7 @@ public class SqsTicketsEmitidosListener implements ITicketsEmitidosListener
         } 
         catch (JacksonException e) 
         {
-            log.error("JSON inválido en q-tickets-tickets-emitidos", e);
+            log.error("JSON inválido en q-ordenes-tickets-emitidos", e);
             return;   // no relanzar: SQS borra el mensaje con ON_SUCCESS
         }
         

@@ -10,10 +10,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.roony11_1.tickets.core.application.event.OrdenCreadaEvent;
 import io.github.roony11_1.tickets.core.application.usecase.ProcesarOrdenCreadaUseCase;
+import io.quarkus.arc.profile.UnlessBuildProfile;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 
+// En la Lambda nativa el polling lo hace el event source mapping de SQS.
+@UnlessBuildProfile("lambda")
 @ApplicationScoped
 @RequiredArgsConstructor
 public class OrdenCreadaConsumer

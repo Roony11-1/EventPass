@@ -6,7 +6,24 @@ from datetime import datetime, timezone
 import boto3
 
 sqs = boto3.client("sqs")
-OUT_QUEUE_URL = os.environ["OUT_QUEUE_URL"]
+
+# SQS no hace fanout: el evento `tickets.emitidos` se publica en DOS colas,
+# una por consumidor (tickets-service y ordenes-service).
+OUT_TICKETS = os.environ.get("OUT_QUEUE_URL_TICKETS")
+OUT_ORDENES = os.environ.get("OUT_QUEUE_URL_ORDENES")
+LEGACY_OUT = os.environ.get("OUT_QUEUE_URL")
+
+if OUT_TICKETS or OUT_ORDENES:
+    OUT_QUEUES = [url for url in (OUT_TICKETS, OUT_ORDENES) if url]
+else:
+    # Compatibilidad con el despliegue manual anterior (una sola cola).
+    OUT_QUEUES = [LEGACY_OUT] if LEGACY_OUT else []
+
+if not OUT_QUEUES:
+    raise RuntimeError(
+        "Configura OUT_QUEUE_URL_TICKETS y OUT_QUEUE_URL_ORDENES "
+        "(o OUT_QUEUE_URL como fallback)."
+    )
 
 
 def validar(orden):
@@ -42,7 +59,14 @@ def lambda_handler(event, context):
             "tickets": tickets,
             "emittedAt": datetime.now(timezone.utc).isoformat(),
         }
-        sqs.send_message(QueueUrl=OUT_QUEUE_URL, MessageBody=json.dumps(salida))
-        print(f"Orden {orden['ordenId']}: {len(tickets)} tickets emitidos")
+        body = json.dumps(salida)
+
+        for queue_url in OUT_QUEUES:
+            sqs.send_message(QueueUrl=queue_url, MessageBody=body)
+
+        print(
+            f"Orden {orden['ordenId']}: {len(tickets)} tickets emitidos "
+            f"a {len(OUT_QUEUES)} cola(s)"
+        )
 
     return {"procesados": len(event["Records"])}

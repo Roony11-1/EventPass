@@ -41,6 +41,9 @@ CLAUDE.md
 .claude/
 .opencode/
 
+### Documentacion local / borradores (no versionar) ###
+local-docs/
+
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -55,3 +58,6 @@ terraform.tfvars
 *.auto.tfvars
 *.auto.tfvars.json
 terraform.tfvars.json
+### Logs de terraform apply/plan (locales) ###
+apply*.log
+plan*.txt

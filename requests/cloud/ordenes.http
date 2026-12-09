@@ -1,0 +1,71 @@
+# ordenes-service contra la nube. Ejecuta EN ORDEN.
+# Requiere un evento real (usa el id creado en eventos.http o cloud-e2e.http).
+@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@compradorId = 1
+@eventoId = PEGAR_ID_DEL_EVENTO
+@tipoEntradaId = PEGAR_ID_DE_UN_TIPO_DE_ENTRADA
+
+### 1. Crear orden (202 ACCEPTED; estado PENDIENTE, luego EMITIDA por SQS)
+# @name crearOrden
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": {{eventoId}},
+  "compradorId": {{compradorId}},
+  "items": [
+    { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 2 }
+  ]
+}
+
+### Guardar id de la orden (es un ObjectId hex de MongoDB/DocumentDB, no un numero)
+@ordenId = {{crearOrden.response.body.id}}
+
+### 2. Ver orden (200; PENDIENTE al principio, EMITIDA con ticketIds cuando Lambda + SQS terminen)
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 3. Re-leer tras unos segundos (mensajeria asincrona: si sale PENDIENTE, reenvia)
+GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 4. Sin stock suficiente (409 ORD-409)
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": {{eventoId}},
+  "compradorId": {{compradorId}},
+  "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 1000 } ]
+}
+
+### 5. Evento inexistente (404 ORD-404)
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": 999999,
+  "compradorId": {{compradorId}},
+  "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 1 } ]
+}
+
+### 6. Items vacios (400)
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": {{eventoId}},
+  "compradorId": {{compradorId}},
+  "items": []
+}
+
+### 7. eventoId invalido - no positivo (400)
+POST {{baseUrl}}/api/v1/ordenes
+Content-Type: application/json
+
+{
+  "eventoId": -1,
+  "compradorId": {{compradorId}},
+  "items": [ { "tipoEntradaId": {{tipoEntradaId}}, "cantidad": 1 } ]
+}
+
+### 8. Orden inexistente (404 ORD-404); id debe ser ObjectId hex de 24 chars
+GET {{baseUrl}}/api/v1/ordenes/000000000000000000000000

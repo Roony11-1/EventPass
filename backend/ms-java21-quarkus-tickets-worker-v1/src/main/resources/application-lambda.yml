@@ -1,0 +1,20 @@
+# Perfil `lambda`: worker empaquetado como AWS Lambda nativa (runtime provided.al2023).
+# Se activa al construir con -Dquarkus.profile=lambda.
+# En este perfil NO se usa el consumidor reactivo @Incoming (Lambda hace el polling)
+# ni el publisher de RabbitMQ: el handler publica directo en las dos colas SQS.
+
+quarkus:
+  http:
+    host-enabled: false
+  management:
+    enabled: false
+  sqs:
+    aws:
+      region: ${AWS_REGION:us-east-1}
+  lambda:
+    handler: tickets-worker
+
+worker:
+  out:
+    tickets: ${WORKER_OUT_TICKETS}
+    ordenes: ${WORKER_OUT_ORDENES}
