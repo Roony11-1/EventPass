@@ -2,7 +2,7 @@
 # Primero: terraform -chdir=infra/terraform output -raw api_gateway_url
 # Pon esa URL en @baseUrl. Usa VS Code REST Client / Postman.
 
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 @eventoId = 1
 
 ### Smoke - listar eventos (200; [] o lista)

@@ -4,7 +4,7 @@
 # Ejecuta EN ORDEN. Es async (SQS + Lambda); espera unos segundos
 # antes de pasos de tickets si hace falta.
 # ------------------------------------------------------------
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 @password = 123456
 @email = e2e-cloud@test.com
 
@@ -85,10 +85,18 @@ POST {{baseUrl}}/api/v1/tickets/{{codigo1}}/validar
 
 ### 13. Orden + tickets finales
 GET {{baseUrl}}/api/v1/ordenes/{{ordenId}}
+
+### 14.
 GET {{baseUrl}}/api/v1/tickets/por-orden/{{ordenId}}
 
-### 14. Errores: 404s
+### 15. Errores: 404s
 GET {{baseUrl}}/api/v1/tickets/000000000000000000000000
+
+###
 POST {{baseUrl}}/api/v1/tickets/codigo-falso/validar
+
+###
 GET {{baseUrl}}/api/v1/ordenes/000000000000000000000000
+
+###
 GET {{baseUrl}}/api/eventos/999999

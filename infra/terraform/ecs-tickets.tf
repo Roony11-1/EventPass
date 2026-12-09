@@ -43,6 +43,13 @@ resource "aws_ecs_task_definition" "tickets" {
           value = "sqs"
         },
         {
+          # Fargate + VPC endpoint SQS: el SDK async puede necesitar mas de
+          # los 2s por defecto para adquirir una conexion. Si `GetQueueUrl`
+          # falla transitoriamente, SmallRye memoiza ese fallo y deja de consumir.
+          name  = "QUARKUS_SQS_ASYNC_CLIENT_CONNECTION_ACQUISITION_TIMEOUT"
+          value = "30S"
+        },
+        {
           name  = "AWS_REGION"
           value = var.aws_region
         },

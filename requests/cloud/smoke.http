@@ -1,6 +1,6 @@
 # Smoke tests contra la arquitectura cloud de EventPass.
 # @baseUrl = URL publica de API Gateway (terraform -chdir=infra/terraform output -raw api_gateway_url)
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 
 ### 0. Raiz - el gateway responde algo (200/302/404 dependen, no debe ser 502/503)
 GET {{baseUrl}}/

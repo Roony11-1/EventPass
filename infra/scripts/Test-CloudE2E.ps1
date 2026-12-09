@@ -1,10 +1,19 @@
 # Prueba E2E contra la arquitectura cloud (API Gateway -> ALB -> ECS).
 # Uso: pwsh -NoProfile -File .\infra\scripts\Test-CloudE2E.ps1
 param(
-    [string]$BaseUrl = "https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com"
+    [string]$BaseUrl = ""
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
+    $BaseUrl = (& terraform -chdir=infra/terraform output -raw api_gateway_url).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($BaseUrl)) {
+        throw "No pude leer api_gateway_url de Terraform. Pasa -BaseUrl o corre terraform apply."
+    }
+}
+
+$BaseUrl = $BaseUrl.TrimEnd('/')
 function Show($label, $obj) {
     $json = if ($obj -is [string]) { $obj } else { $obj | ConvertTo-Json -Depth 6 -Compress }
     if ($json.Length -gt 400) { $json = $json.Substring(0, 400) + '...' }

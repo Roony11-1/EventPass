@@ -1,6 +1,6 @@
 # ordenes-service contra la nube. Ejecuta EN ORDEN.
 # Requiere un evento real (usa el id creado en eventos.http o cloud-e2e.http).
-@baseUrl = https://fstl1xxq3e.execute-api.us-east-1.amazonaws.com
+@baseUrl = https://zpqcsov2oi.execute-api.us-east-1.amazonaws.com
 @compradorId = 1
 @eventoId = PEGAR_ID_DEL_EVENTO
 @tipoEntradaId = PEGAR_ID_DE_UN_TIPO_DE_ENTRADA
